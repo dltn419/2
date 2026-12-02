@@ -32,6 +32,9 @@ let toastTimer;
 let feedbackMarkup = '';
 let mainMarkup = '';
 let playMarkup = new Map();
+let clockNodes = [];
+let clockLabel;
+let clockUrgent;
 
 function read(storage, key) {
   try {
@@ -107,6 +110,8 @@ function updateMain(markup) {
   }
   mainMarkup = markup;
   playMarkup = nextMarkup;
+  clockNodes = Array.from(main.querySelectorAll('[data-clock]'), (clock) => [clock, clock.querySelector('b')]);
+  clockLabel = undefined;
 }
 
 function render() {
@@ -164,10 +169,14 @@ function updateClock() {
   const seconds = deadline ? Math.max(0, Math.ceil((deadline - Date.now() - clockOffset) / 1000)) : null;
   const label = state.paused ? '일시정지' : state.phase === 'ended' ? '마감' :
     seconds === null ? '시간 제한 없음' : `${seconds}초`;
-  for (const clock of main.querySelectorAll('[data-clock]')) {
-    const number = clock.querySelector('b');
-    if (number.textContent !== label) number.textContent = label;
-    clock.classList.toggle('urgent', seconds !== null && seconds <= 5 && state.phase === 'play');
+  const urgent = seconds !== null && seconds <= 5 && state.phase === 'play';
+  if (label !== clockLabel || urgent !== clockUrgent) {
+    clockLabel = label;
+    clockUrgent = urgent;
+    for (const [clock, number] of clockNodes) {
+      if (number.textContent !== label) number.textContent = label;
+      clock.classList.toggle('urgent', urgent);
+    }
   }
   if (seconds === 0 && state.phase === 'play' && !state.paused && !document.hidden &&
       !polling && deadline !== lastDeadlinePoll) {
