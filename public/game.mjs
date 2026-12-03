@@ -641,16 +641,19 @@ function lifeView(life, history = life.history) {
   return { age, generation, career, stats: { ...stats }, end, history, path };
 }
 
-function rankings(players) {
+function rankings(players, summaries) {
+  const histories = players.map(({ archives, life }, index) => {
+    const { id, name, avatar, age, career, sex, mode } = summaries[index];
+    return { profile: { id, name, avatar, age, career, sex, mode }, lives: [...archives, life] };
+  });
   return Object.fromEntries(RANKS.map((stat) => {
-    const rows = players.map((player) => {
-      let best = { value: -1, generation: 1 };
-      for (const life of [...player.archives, player.life]) {
-        const value = stat === 'age' ? life.age : life.stats[stat];
-        if (value >= best.value) best = { value, generation: life.generation };
+    const rows = histories.map(({ profile, lives }) => {
+      let value = -1, generation = 1;
+      for (const life of lives) {
+        const score = stat === 'age' ? life.age : life.stats[stat];
+        if (score >= value) { value = score; generation = life.generation; }
       }
-      const { id, name, avatar, age, career, sex, mode } = summary(player);
-      return { id, name, avatar, age, career, sex, mode, ...best };
+      return { ...profile, value, generation };
     }).sort((left, right) => right.value - left.value);
     let rank = 1;
     return [stat, rows.map((row, index) => {
@@ -661,14 +664,16 @@ function rankings(players) {
 }
 
 export function stateFor(room, playerId, now = Date.now()) {
-  const player = room.players.find((item) => item.id === playerId);
+  const index = room.players.findIndex((item) => item.id === playerId);
+  const player = room.players[index];
   const turn = turnFor(room, player);
+  const summaries = room.players.map(summary);
   return {
     code: room.code, name: room.name, revision: room.revision, phase: room.phase, year: turn?.from ?? room.year, settings: room.settings,
     turn, paused: room.paused, endReason: room.endReason, serverNow: now,
-    players: room.players.map(summary), rankings: room.phase === 'lobby' ? {} : rankings(room.players),
+    players: summaries, rankings: room.phase === 'lobby' ? {} : rankings(room.players, summaries),
     me: player ? {
-      ...summary(player), life: lifeView(player.life, player.life.history.slice(-8)),
+      ...summaries[index], life: lifeView(player.life, player.life.history.slice(-8)),
       interests: player.interests ?? [],
       choice: player.choice, latest: player.latest, visits: player.visits.slice(-8),
       scene: room.phase === 'play' ? choicesFor(room, player) : null,

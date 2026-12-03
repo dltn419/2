@@ -683,3 +683,18 @@ test('예전 방을 열면 기록과 학년을 보존하고 한 해 선택을 �
   assert.deepEqual(player.life.history, [{ title: '지난해', year: 1 }]);
   assert.equal(updateRoomRules(room, 3_000), false);
 });
+
+test('순위는 이전 세대 최고 기록과 동점 순서를 유지한다', () => {
+  const room = classroom({ 먼저: 'female', 다음: 'male', 마지막: 'female' });
+  const [first, second, third] = room.players;
+  first.archives.push(structuredClone(first.life));
+  first.archives[0].stats.money = 40;
+  first.life.generation = 2;
+  first.life.stats.money = second.life.stats.money = 40;
+  third.life.stats.money = 30;
+  const ranking = () => stateFor(room, null, 1_000).rankings.money.map(({ id, value, generation, rank }) =>
+    [id, value, generation, rank]);
+  assert.deepEqual(ranking(), [['먼저', 40, 2, 1], ['다음', 40, 1, 1], ['마지막', 30, 1, 3]]);
+  first.life.stats.money = 39;
+  assert.deepEqual(ranking()[0], ['먼저', 40, 1, 1]);
+});
