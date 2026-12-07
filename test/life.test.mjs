@@ -235,7 +235,7 @@ test('플레이 화면은 성별이 다른 도트 캐릭터와 마을, 선택지
   const female = avatar(0, 'alive', 'female');
   assert.notEqual(female, avatar(0, 'alive', 'male'));
   assert.ok(html.includes(female));
-  for (const region of ['play-sidebar', 'play-main', 'village-cast', 'stat-grid', 'choice-grid']) assert.ok(html.includes(region));
+  for (const region of ['play-sidebar', 'story-panel', 'village-cast', 'stat-grid', 'choice-grid']) assert.ok(html.includes(region));
 });
 
 test('일상 선택은 실제 능력치 변화와 이름을 넣은 문장을 남긴다', () => {

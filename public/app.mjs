@@ -1,13 +1,13 @@
 import { MAX_CAREER_INTERESTS } from './content.mjs';
 import { addPlayer, DEFAULTS, newRoom, profileFor, selectChoice, setPlayerInterests, stateFor, teacherAction, tick } from './game.mjs';
 import { deltaText, escapeHtml as h, icon } from './ui.mjs';
-import { choiceFeedbackView, gameMenuView, homeView, interestPickerView, profileView, roomView, settingsFields, sexFields, topView } from './views.mjs';
+import { choiceFeedbackView, gameMenuView, homeView, interestPickerView, playerGoalsView, profileView, roomView,
+  settingsFields, sexFields, topView } from './views.mjs';
 
 const top = document.querySelector('#top');
 const main = document.querySelector('#main');
 const dialog = document.querySelector('#dialog');
 const toast = document.querySelector('#toast');
-const feedback = document.querySelector('#choice-feedback');
 const storedSession = '100nyeon.session';
 const lastKey = (role) => `100nyeon.last.${role}`;
 const playSections = ['.notice', '.room-hero', '.play-stats', '.play-navigation', '.story-panel'];
@@ -30,6 +30,7 @@ let clockOffset = 0;
 let headerKey;
 let toastTimer;
 let feedbackMarkup = '';
+let feedbackNode;
 let mainMarkup = '';
 let playMarkup = new Map();
 let clockNodes = [];
@@ -122,7 +123,7 @@ function render() {
   }
   const active = document.activeElement;
   const focused = active?.dataset.focus;
-  const openedResult = main.querySelector('.latest[open]')?.dataset.result;
+  const openedResult = main.querySelector('.result-details[open]')?.dataset.result;
   const showYearly = main.querySelector('.year-effects[open]');
   const openTeacherSettings = Boolean(main.querySelector('.teacher-settings[open]'));
   const oldStory = main.querySelector('[data-story-key]');
@@ -135,12 +136,14 @@ function render() {
   const mainScroll = main.scrollTop;
   updateMain(state ? roomView(session, state, { pane, rank, offline }) :
     homeView(invitedCode, selectedAvatar, { player: read(localStorage, lastKey('player')), host: read(localStorage, lastKey('host')) }));
-  const nextFeedback = pane === 'play' ? choiceFeedbackView(state) : '';
-  if (nextFeedback !== feedbackMarkup) {
+  const nextFeedbackNode = main.querySelector('.play-result');
+  const nextFeedback = nextFeedbackNode ? choiceFeedbackView(state) : '';
+  if (nextFeedback !== feedbackMarkup || nextFeedbackNode !== feedbackNode) {
     feedbackMarkup = nextFeedback;
-    feedback.innerHTML = nextFeedback;
+    feedbackNode = nextFeedbackNode;
+    if (feedbackNode) feedbackNode.innerHTML = nextFeedback;
   }
-  const nextResult = main.querySelector('details.latest');
+  const nextResult = main.querySelector('.result-details');
   if (nextResult && nextResult.dataset.result === openedResult) nextResult.open = true;
   const nextYearly = main.querySelector('details.year-effects');
   if (nextYearly && showYearly) nextYearly.open = true;
@@ -224,7 +227,9 @@ function accept(next, expected = session) {
   if (newChoice && pane === 'play' && !dialog.open && !next.paused) {
     const story = main.querySelector('.story-panel');
     if (story) {
-      const offset = story.getBoundingClientRect().top - main.getBoundingClientRect().top;
+      const nav = main.querySelector('.play-navigation');
+      const offset = story.getBoundingClientRect().top - (nav?.getBoundingClientRect().bottom ?? main.getBoundingClientRect().top);
+      story.scrollTop = 0;
       if (offset < 0) main.scrollBy({ top: offset, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     }
     if (played) story?.querySelector('h2')?.focus({ preventScroll: true });
@@ -376,6 +381,12 @@ function gameMenu(page) {
   dialog.querySelector('.menu-tabs [aria-pressed="true"]')?.focus({ preventScroll: true });
 }
 
+function showGoals() {
+  if (!state?.me) return;
+  modal('진로 목표', playerGoalsView(state.me), 'game-menu-dialog goals-dialog');
+  dialog.scrollTop = 0;
+}
+
 function share() {
   const url = new URL('/', location.href);
   url.searchParams.set('room', state.code);
@@ -464,11 +475,13 @@ function openInterestPicker(selected, submitLabel, save) {
 
 function editInterests() {
   if (!state?.me) return;
+  const fromGoals = dialog.classList.contains('goals-dialog');
   openInterestPicker(state.me.interests ?? [], '저장하기', async (interests) => {
     if (practice) {
       if (setPlayerInterests(practice, 'me', interests)) updatePractice();
     } else await sendRoom('interests', { interests });
-    dialog.close();
+    if (fromGoals) showGoals();
+    else dialog.close();
   });
 }
 
@@ -517,6 +530,7 @@ document.addEventListener('click', (event) => {
   switch (action) {
     case 'home': home(); break;
     case 'help': gameMenu(id); break;
+    case 'goals': showGoals(); break;
     case 'close': dialog.close(); break;
     case 'share': share(); break;
     case 'copy': void run(copyLink); break;

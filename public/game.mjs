@@ -4,9 +4,10 @@ import {
 } from './content.mjs';
 import {
   SEXES, advancePath, annualScene, applyPath, bonusScene, careerPay, careerStatMinimum, creditWorkYear,
-  familyDream, farewell, newPath, pathOf, restoreWorkYears, settleIdolCareer, updateLifePath, upgradeLifePath, yearlySources,
+  familyDream, farewell, newPath, pathOf, restoreWorkYears, retirementAge, settleIdolCareer, updateLifePath, upgradeLifePath, yearlySources,
 } from './life.mjs';
 import { fallIll, illnessDeathRisk, settleHealth } from './health.mjs';
+import { workStory } from './work-stories.mjs';
 
 export const CAPACITY = 20;
 export const RULE_VERSION = 11;
@@ -163,10 +164,12 @@ function choicesFor(room, player) {
 
   const extra = bonusScene(life, player.bonuses);
   const entry = extra ?? { key: 'year', ...(annualScene(life) ?? everydayScene(room, life)) };
+  const work = !extra && life.age < retirementAge(life.career) ? workStory(life) : null;
   const yearly = yearlySources(life);
   const base = sumEffects(...yearly.map((source) => source.effect));
   let before = extra ? yearly : null;
-  let choices = entry.choices.map((option) => {
+  const options = work ? [...work.choices, ...entry.choices] : entry.choices;
+  let choices = options.map((option) => {
     const need = Object.fromEntries(Object.entries(option.need ?? {}).map(([stat, minimum]) =>
       [stat, careerStatMinimum(life, option.strictNeed ? null : option.career, stat, minimum)]));
     for (const [stat, delta] of Object.entries(option.effect)) {
@@ -195,8 +198,9 @@ function choicesFor(room, player) {
       Number(right.opportunity) - Number(left.opportunity));
     choices = [keep, ...jobs];
   }
+  const workInfo = work && { title: work.title, detail: work.detail, startedAt: work.startedAt };
   return {
-    ...entry, bonus: Boolean(extra), base, yearly, healthWarning: !extra && illnessDeathRisk(life) > 0,
+    ...entry, ...(workInfo && { work: workInfo }), bonus: Boolean(extra), base, yearly, healthWarning: !extra && illnessDeathRisk(life) > 0,
     canReturnToEducation: canReturnToEducation(player, entry, turnFor(room, player)?.to), choices,
   };
 }
@@ -269,6 +273,12 @@ function recordChoice(player, year, option, age, changes, text, type, raise) {
     line: option.narration ?? option.detail, changes, text, type,
   };
   if (raise) result.raise = raise;
+  if (option.action?.kind === 'work-story') {
+    const { career, record } = option.action.value;
+    result.workplace = career;
+    result.mark = option.mark;
+    if (record) result.achievement = record;
+  }
   player.life.history.push(result);
   player.latest = result;
 }

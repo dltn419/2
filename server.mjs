@@ -8,7 +8,8 @@ import { fileRooms } from './server/file-rooms.mjs';
 import { applyDeadline, makeGameApi } from './server/game-api.mjs';
 
 const PUBLIC = fileURLToPath(new URL('./public/', import.meta.url));
-const MIME = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml', '.webp': 'image/webp' };
 
 function errorResponse(response, status, error) {
   response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });

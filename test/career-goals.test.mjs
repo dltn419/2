@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addPlayer, newRoom, selectChoice, stateFor, teacherAction } from '../public/game.mjs';
 import { careerGoals, careerInterestGoals, newPath } from '../public/life.mjs';
-import { roomView } from '../public/views.mjs';
+import { playerGoalsView, roomView } from '../public/views.mjs';
 
 const stats = () => ({ money: 150, health: 80, learning: 70, bond: 55, art: 45, joy: 60 });
 function life(career, age = 42, years = 0) {
@@ -40,7 +40,8 @@ test('관심 직업은 어릴 때부터 진학과 필요 능력치를 보여주�
   for (const { label, required, unit, met } of prepared.checks) {
     assert.ok(hiring.conditions.some((check) => check.label === (required ? `${label} ${required}${unit}` : label) && check.met === met));
   }
-  const html = roomView({ role: 'player' }, current, { pane: 'play', rank: 'money' });
+  assert.match(roomView({ role: 'player' }, current, { pane: 'play', rank: 'money' }), /data-action="goals"/);
+  const html = playerGoalsView(current.me);
   assert.match(html, /data-career-goal="interest-teacher"/);
   assert.match(html, /70\/53점/);
 });
@@ -73,7 +74,7 @@ test('교사의 승진 목표에서 경력과 능력치를 개별 충족·미충
 
 test('플레이 화면에서 승진 목표를 펼치면 실제 숫자와 달성 여부가 표시된다', () => {
   const { room, player } = setup('teacher', 42, 9);
-  const page = () => roomView({ role: 'player' }, stateFor(room, 'p1'), { pane: 'play', rank: 'money' });
+  const page = () => playerGoalsView(stateFor(room, 'p1').me);
   const initial = page();
   assert.match(initial, /승진·전직 준비/);
   assert.match(initial, /승진 목표 · 교감/);
@@ -152,7 +153,7 @@ test('예술·자영업 직업도 승급 목표가 있고 최종 직급·은퇴 
   teacher.path.retired = 60;
   assert.deepEqual(careerGoals(teacher), []);
   const { room } = setup('farmer', 42, 12);
-  const html = roomView({ role: 'player' }, stateFor(room, 'p1'), { pane: 'play', rank: 'money' });
+  const html = playerGoalsView(stateFor(room, 'p1').me);
   assert.match(html, /class="career-goals"/);
 });
 

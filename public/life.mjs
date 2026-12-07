@@ -1,5 +1,6 @@
 import { CAREER_CREDENTIALS, CAREER_GROWTH, CAREERS, HABITS, STATS, isStartingCareer, pick } from './content.mjs';
 import { finishCare, illnessCare } from './health.mjs';
+import { recordWorkStory } from './work-stories.mjs';
 
 export const SEXES = { male: '남자', female: '여자' };
 export const SCHOOLS = { general: '일반고', science: '과학고', gifted: '영재학교', vocational: '직업계고',
@@ -1402,16 +1403,6 @@ export function applyPath(life, age, choice) {
       }
       break;
     }
-    case 'saving': {
-      const annual = Math.max(0, Math.floor(action.value));
-      path.savings = {
-        ...(path.savings ?? { balance: 0, chosenAt: age }),
-        annual, interestRate: SAVINGS_RATE,
-      };
-      path.savings.balance = savingsBalance(path.savings);
-      path.savingsReview = null;
-      break;
-    }
     case 'savings-payout':
       if (path.savings && !path.savings.payoutMode) {
         path.savings.payoutMode = action.value;
@@ -1423,6 +1414,7 @@ export function applyPath(life, age, choice) {
     case 'move':
       path.home = { kind: action.value, at: age, deposit: action.value === 'lease' ? LEASE_DEPOSIT : 0 };
       break;
+    case 'work-story': recordWorkStory(path, age, action.value, choice.mark); break;
     case 'care': return [choice.after, finishCare(path, age, action.value, choice.id)].filter(Boolean).join(' ');
   }
   return choice.after ?? '';

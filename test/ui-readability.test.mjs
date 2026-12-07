@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addPlayer, newRoom, profileFor, stateFor, teacherAction } from '../public/game.mjs';
-import { gameMenuView, homeView, profileView, roomView } from '../public/views.mjs';
+import { gameMenuView, homeView, playerGoalsView, profileView, roomView } from '../public/views.mjs';
 
 function classroom(age = 35, career = 'crew') {
   const room = newRoom({ code: 'ABC234', name: 'UI 점검 교실', seed: 'readability-refresh',
@@ -78,11 +78,14 @@ test('직업 안내는 간결한 지원 조건을 보여주되 상세에는 실�
 test('승진 준비 현황은 조건을 숨기지 않고 펼친 상태를 추적할 식별자를 제공한다', () => {
   const { room } = classroom(42, 'teacher');
   const html = screen(room);
-  assert.match(html, /class="career-goal-card" data-career-goal="vicePrincipal"/);
-  assert.match(html, /승진·전직 준비/);
-  assert.match(html, /교사 경력/);
-  assert.match(html, /배움/);
-  assert.match(html, /충족/);
+  assert.match(html, /data-action="goals"/);
+  assert.doesNotMatch(html, /data-career-goal=/);
+  const goals = playerGoalsView(stateFor(room, 'one').me);
+  assert.match(goals, /class="career-goal-card" data-career-goal="vicePrincipal"/);
+  assert.match(goals, /승진·전직 준비/);
+  assert.match(goals, /교사 경력/);
+  assert.match(goals, /배움/);
+  assert.match(goals, /충족/);
 });
 
 test('인생 연대기는 연도·제목·수치를 먼저 보여주고 이야기는 클릭해 펼친다', () => {
