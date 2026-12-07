@@ -1,6 +1,6 @@
 import { MAX_CAREER_INTERESTS } from './content.mjs';
 import { addPlayer, DEFAULTS, newRoom, profileFor, selectChoice, setPlayerInterests, stateFor, teacherAction, tick } from './game.mjs';
-import { deltaText, escapeHtml as h, icon } from './ui.mjs';
+import { escapeHtml as h, icon } from './ui.mjs';
 import { choiceFeedbackView, gameMenuView, homeView, interestPickerView, playerGoalsView, profileView, roomView,
   settingsFields, sexFields, topView } from './views.mjs';
 
@@ -22,6 +22,7 @@ let profile = null;
 let saveInterests = null;
 let pane = 'play';
 let rank = 'joy';
+let choiceLane = null;
 let busy = false;
 let polling = false;
 let lastDeadlinePoll = null;
@@ -134,7 +135,7 @@ function render() {
     (section) => section.dataset.choiceSection));
   const storyScroll = oldStory?.scrollTop ?? 0;
   const mainScroll = main.scrollTop;
-  updateMain(state ? roomView(session, state, { pane, rank, offline }) :
+  updateMain(state ? roomView(session, state, { pane, rank, offline, choiceLane }) :
     homeView(invitedCode, selectedAvatar, { player: read(localStorage, lastKey('player')), host: read(localStorage, lastKey('host')) }));
   const nextFeedbackNode = main.querySelector('.play-result');
   const nextFeedback = nextFeedbackNode ? choiceFeedbackView(state) : '';
@@ -188,42 +189,20 @@ function updateClock() {
   }
 }
 
-function highlightStats(before, after) {
-  if (!before || !after || before.generation !== after.generation) return;
-  for (const tile of main.querySelectorAll('.play-stats [data-stat]')) {
-    const stat = tile.dataset.stat;
-    const delta = stat === 'affection'
-      ? (after.path?.romance?.affection ?? 0) - (before.path?.romance?.affection ?? 0)
-      : after.stats[stat] - before.stats[stat];
-    if (!delta) continue;
-    const badge = document.createElement('span');
-    badge.className = 'stat-pop';
-    badge.textContent = deltaText(delta);
-    badge.setAttribute('aria-hidden', 'true');
-    tile.dataset.change = delta > 0 ? 'gain' : 'loss';
-    tile.append(badge);
-    setTimeout(() => {
-      badge.remove();
-      delete tile.dataset.change;
-    }, 1250);
-  }
-}
-
 function accept(next, expected = session) {
   if (!next || expected !== session || (state && next.revision < state.revision)) return;
-  const beforeLife = state?.me?.life;
   const memory = next.me?.latest;
   const previous = state?.me?.latest;
   const newMemory = state && ['spirit', 'child'].includes(memory?.type) &&
     (memory.year !== previous?.year || memory.title !== previous?.title);
   const newChoice = state?.me?.scene && next.me?.scene &&
     (state.turn.number !== next.turn.number || state.me.scene.key !== next.me.scene.key);
+  if (newChoice) choiceLane = null;
   const played = document.activeElement?.dataset.action === 'choose';
   clockOffset = next.serverNow - Date.now();
   state = next;
   offline = false;
   render();
-  highlightStats(beforeLife, next.me?.life);
   if (newChoice && pane === 'play' && !dialog.open && !next.paused) {
     const story = main.querySelector('.story-panel');
     if (story) {
@@ -243,6 +222,7 @@ function activate(nextSession, nextState) {
   state = null;
   pane = 'play';
   rank = 'joy';
+  choiceLane = null;
   if (session.role !== 'demo') {
     write(sessionStorage, storedSession, session);
     write(localStorage, lastKey(session.role), session);
@@ -559,6 +539,7 @@ document.addEventListener('click', (event) => {
       break;
     }
     case 'pane': pane = id; render(); break;
+    case 'choice-lane': choiceLane = id; render(); break;
     case 'choice-back': {
       // 선택을 확정하지 않고 목록만 닫습니다. 게임 기록과 진행 상태는 그대로입니다.
       const section = target.closest('details[data-choice-section]');

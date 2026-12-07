@@ -4,7 +4,7 @@ import {
 } from './content.mjs';
 import {
   SEXES, advancePath, annualScene, applyPath, bonusScene, careerPay, careerStatMinimum, creditWorkYear,
-  familyDream, farewell, newPath, pathOf, restoreWorkYears, retirementAge, settleIdolCareer, updateLifePath, upgradeLifePath, yearlySources,
+  familyDream, farewell, newPath, pathOf, restoreWorkYears, settleIdolCareer, updateLifePath, upgradeLifePath, yearlySources,
 } from './life.mjs';
 import { fallIll, illnessDeathRisk, settleHealth } from './health.mjs';
 import { workStory } from './work-stories.mjs';
@@ -164,11 +164,11 @@ function choicesFor(room, player) {
 
   const extra = bonusScene(life, player.bonuses);
   const entry = extra ?? { key: 'year', ...(annualScene(life) ?? everydayScene(room, life)) };
-  const work = !extra && life.age < retirementAge(life.career) ? workStory(life) : null;
+  const work = extra ? null : workStory(life);
   const yearly = yearlySources(life);
   const base = sumEffects(...yearly.map((source) => source.effect));
   let before = extra ? yearly : null;
-  const options = work ? [...work.choices, ...entry.choices] : entry.choices;
+  const options = work ? [...entry.choices, ...work.choices] : entry.choices;
   let choices = options.map((option) => {
     const need = Object.fromEntries(Object.entries(option.need ?? {}).map(([stat, minimum]) =>
       [stat, careerStatMinimum(life, option.strictNeed ? null : option.career, stat, minimum)]));
@@ -185,7 +185,8 @@ function choicesFor(room, player) {
     const locked = [option.locked, ...conditions.filter((condition) => !condition.met).map((condition) => `${condition.label} 필요`)]
       .filter(Boolean).join(' · ');
     const card = { ...option, locked, ...(option.conditions ? { conditions } : {}) };
-    const changesYearly = option.habit || option.career || YEARLY_ACTIONS.has(option.action?.kind);
+    const changesYearly = option.habit || option.career || YEARLY_ACTIONS.has(option.action?.kind) ||
+      (option.action?.kind === 'work-story' && option.action.value.activity);
     if (!changesYearly) return card;
     before ??= projectedSources(life, null, false);
     return { ...card, recurring: choiceSources(life, option, Boolean(extra), before) };
@@ -267,17 +268,36 @@ function applyDecision(life, age, option) {
   return applyPath(life, age, option);
 }
 
-function recordChoice(player, year, option, age, changes, text, type, raise) {
+function lifeStatus(life) {
+  const path = pathOf(life);
+  return {
+    career: path.retired == null ? life.career : 'retired',
+    relationship: path.married != null ? 'married' : path.partner != null ? 'dating' : null,
+    partner: path.romance?.name, children: path.children.length, home: path.home,
+  };
+}
+
+function recordChoice(player, year, option, age, changes, text, type, before, raise) {
   const result = {
     year, age: player.life.age, decisionAge: age, title: option.title,
     line: option.narration ?? option.detail, changes, text, type,
   };
+  const after = lifeStatus(player.life);
+  const milestones = [];
+  if (before.career !== after.career) milestones.push({ kind: 'career', from: before.career, to: after.career });
+  if (before.relationship !== after.relationship) {
+    milestones.push({ kind: 'relationship', to: after.relationship, name: after.partner ?? before.partner });
+  }
+  if (before.children < after.children) milestones.push({ kind: 'child', count: after.children });
+  if (before.home !== after.home) milestones.push({ kind: 'home', from: before.home?.kind, to: after.home?.kind });
+  if (milestones.length) result.milestones = milestones;
+  if (option.mark) result.mark = option.mark;
   if (raise) result.raise = raise;
   if (option.action?.kind === 'work-story') {
     const { career, record } = option.action.value;
     result.workplace = career;
-    result.mark = option.mark;
     if (record) result.achievement = record;
+    else result.workNext = option.workNext;
   }
   player.life.history.push(result);
   player.latest = result;
@@ -285,6 +305,7 @@ function recordChoice(player, year, option, age, changes, text, type, raise) {
 
 function addBonus(player, year, entry, option) {
   const { life } = player;
+  const before = lifeStatus(life);
   if (life.career && (entry.key === 'career' || entry.key === 'promotion')) {
     const offered = entry.choices.filter(({ career, locked }) => !locked &&
       CAREERS[career]?.promotionFrom === life.career && CAREERS[career].routeType !== '전직');
@@ -302,7 +323,7 @@ function addBonus(player, year, entry, option) {
     changes.affection = affectionAfter - (affectionBefore ?? 0);
   }
   player.bonuses.push(entry.key);
-  recordChoice(player, year, option, life.age, changes, text, 'bonus');
+  recordChoice(player, year, option, life.age, changes, text, 'bonus', before);
 }
 
 function oldAgeEnding(age, maxAge, roll) {
@@ -313,6 +334,7 @@ function oldAgeEnding(age, maxAge, roll) {
 function changeLife(room, player, year, option, after) {
   const { life } = player;
   const age = life.age;
+  const before = lifeStatus(life);
   const randomKey = `${room.seed}:${player.id}:${life.generation}:${age}`;
   const chance = hash(`${randomKey}:event`);
   const event = !option.action && age >= 7 && chance % 7 === 0 ? LIFE_EVENTS[(chance >>> 8) % LIFE_EVENTS.length] : null;
@@ -348,7 +370,7 @@ function changeLife(room, player, year, option, after) {
   settleHealth(life);
   life.age += 1;
   const disbandNote = settleIdolCareer(life, hash(`${randomKey}:idol-group-renewal`) % 100);
-  const memories = [decision, after, event?.text, advancePath(life), disbandNote];
+  const memories = [decision, option.action?.kind === 'work-story' ? '' : after, event?.text, advancePath(life), disbandNote];
   if (diedFromIllness || oldAgeEnding(life.age, room.settings.maxAge, hash(`${randomKey}:ending`) % 100)) {
     const ending = diedFromIllness ? '큰 병으로 삶을 마쳤어요.' : '삶의 마지막 장을 덮었어요.';
     const note = `${life.age}살에 ${ending} ${farewell(life)}`;
@@ -363,7 +385,7 @@ function changeLife(room, player, year, option, after) {
   if (raise && salary > 0 && !life.end) {
     life.path.savingsReview = { at: life.age, from: salary, to: nextSalary };
   }
-  recordChoice(player, year, option, age, changes, memories.filter(Boolean).join(' '), 'life', raise);
+  recordChoice(player, year, option, age, changes, memories.filter(Boolean).join(' '), 'life', before, raise);
 }
 
 function branch(player, year, option) {

@@ -27,6 +27,7 @@ const PATHS = {
   down: 'M7 1h2v11h1v-2h2V8h2v2h-2v2h-2v2H6v-2H4v-2H2V8h2v2h2v2h1z',
   close: 'M2 2h2v2h2v2h2v2h2v2h2v2h2v2h-2v-2h-2v-2H8V8H6v2H4v2H2v2H0v-2h2v-2h2V8h2V6H4V4H2zm10 0h2v2h-2v2h-2v2H8V6h2V4h2z',
   board: 'M1 1h14v11H9v2h3v2H4v-2h3v-2H1zm2 2v7h10V3zm2 2h6v2H5z',
+  briefcase: 'M5 1h6v3h4v11H1V4h4zm2 2v1h2V3zM3 7v2h4v2h2V9h4V7z',
 };
 
 export function icon(name, className = '') {
@@ -61,27 +62,24 @@ export function changes(effect = {}) {
   }).join('') + (effect.affection ? `<span class="delta rose${effect.affection < 0 ? ' minus' : ''}">애정 ${deltaText(effect.affection)}</span>` : '');
 }
 
-const statMeter = (value, maximum) => {
-  const amount = Number.isFinite(value) ? Math.max(0, value) : 0;
-  const fill = Math.min(100, Math.round(amount / maximum * 100));
-  return `<span class="stat-meter" aria-hidden="true"><span class="stat-meter-fill" style="width:${fill}%"></span></span>`;
+const statMeter = (value, maximum, delta) => {
+  const percent = (amount) => Math.min(100, Math.max(0, Math.round(amount / maximum * 100)));
+  return `<span class="stat-meter" aria-hidden="true"><span class="stat-meter-fill" style="width:${percent(value)}%;--previous:${percent(value - delta)}%"></span></span>`;
 };
 
-export function statGrid(stats, romance = null) {
-  return `<div class="stat-grid">${Object.entries(STATS).map(([key, item]) => {
-    const value = stats[key] ?? 0;
-    const maximum = key === 'money' ? 200 : 100;
-    return `<div class="stat-tile ${item.color}" data-stat="${key}">
+export function statGrid(stats, romance = null, recent = {}) {
+  const tile = (key, item, value, maximum) => {
+    const delta = recent[key] ?? 0;
+    return `<div class="stat-tile ${item.color}${key === 'affection' ? ' affection-tile' : ''}" data-stat="${key}"${delta ? ` data-change="${delta > 0 ? 'gain' : 'loss'}"` : ''}>
       <span class="stat-label">${icon(item.mark)} ${item.label}</span>
-      <strong>${numeral(value)} <small>${item.unit ?? '점'}</small></strong>
-      ${statMeter(value, maximum)}
+      <div class="stat-value"><strong>${numeral(value)} <small>${item.unit ?? '점'}</small></strong>
+        ${delta ? `<span class="stat-difference">${deltaText(delta)}</span>` : ''}</div>
+      ${statMeter(value, maximum, delta)}
     </div>`;
-  }).join('')}
-  ${romance ? `<div class="stat-tile rose affection-tile" data-stat="affection">
-    <span class="stat-label">${icon('heart')} 애정</span>
-    <strong>${numeral(romance.affection ?? 55)} <small>/ 100</small></strong>
-    ${statMeter(romance.affection ?? 55, 100)}
-  </div>` : ''}
+  };
+  return `<div class="stat-grid">${Object.entries(STATS).map(([key, item]) =>
+    tile(key, item, stats[key] ?? 0, key === 'money' ? 200 : 100)).join('')}
+  ${romance ? tile('affection', { mark: 'heart', color: 'rose', label: '애정', unit: '/ 100' }, romance.affection ?? 55, 100) : ''}
   <small class="stat-meter-caption">막대 기준: 능력치 100점 · 자금 200코인 (초과 수치는 숫자로 확인)</small>
   </div>`;
 }

@@ -1,6 +1,6 @@
 import { CAREER_CREDENTIALS, CAREER_GROWTH, CAREERS, HABITS, STATS, isStartingCareer, pick } from './content.mjs';
 import { finishCare, illnessCare } from './health.mjs';
-import { recordWorkStory } from './work-stories.mjs';
+import { recordWorkStory, workStorySource } from './work-stories.mjs';
 
 export const SEXES = { male: '남자', female: '여자' };
 export const SCHOOLS = { general: '일반고', science: '과학고', gifted: '영재학교', vocational: '직업계고',
@@ -918,7 +918,7 @@ function relationships(life) {
   return null;
 }
 
-const HOME_NAMES = { rent: '월세집', lease: '전셋집', own: '내 집' };
+export const HOME_NAMES = { rent: '월세집', lease: '전셋집', own: '내 집' };
 const LEASE_DEPOSIT = 36;
 
 function housing(life, path) {
@@ -1299,8 +1299,10 @@ export function annualScene(life) {
       rest('훈련 중 휴식하기', '몸을 회복하며 다음 교육을 준비해요.', { health: 1, joy: 1 }),
     ]);
   if (path.program && (age === 19 || path.service?.endedAt === age)) return studying(life, path);
-  const milestone = relationships(life) ?? housing(life, path);
-  if (milestone) return milestone;
+  const family = relationships(life);
+  if (family) return { ...family, category: 'family' };
+  const home = housing(life, path);
+  if (home) return { ...home, category: 'home' };
   if (path.firstJobAge === age) {
     return scene('일터에서 보낸 첫해', '새 일터에서 내 자리를 찾아요.', [
       pick('work-learn', '일을 배우기', '모르는 것을 동료에게 물어요.', 'book', { learning: 5, bond: 2 }),
@@ -1557,6 +1559,8 @@ export function yearlySources(life) {
     if (path.savings?.annual > 0) {
       sources.push({ id: 'retirement-saving', label: '노후 저축', term: '은퇴할 때까지', effect: { money: -path.savings.annual } });
     }
+    const project = workStorySource(life);
+    if (project) sources.push(project);
   }
   if (path.retired !== null && path.savings?.payoutMode === 'pension') {
     const start = path.savings.payoutStart ?? path.retired + 1;
@@ -1663,12 +1667,18 @@ export function careerStatMinimum(life, career, stat, minimum) {
   return Math.max(1, minimum - chanceDiscount(life, career, stat));
 }
 
+export function studyStatus(life) {
+  const { program, school } = pathOf(life);
+  if (program) return `${PROGRAMS[program.kind].label} · ${program.remaining}년 남음`;
+  return life.age < 19 ? SCHOOLS[school] : null;
+}
+
 export function lifeBadges(life) {
   const path = pathOf(life);
   return [
     SEXES[path.sex],
     life.age < 19 && SCHOOLS[path.school],
-    path.program && `${PROGRAMS[path.program.kind].label} · ${path.program.remaining}년 남음`,
+    path.program && studyStatus(life),
     path.service?.status === 'serving' && (path.service.kind === 'community' ? '마을 복무 중' : '복무 중'),
     path.retired !== null ? '은퇴' : CAREERS[life.career]?.title,
     path.home && HOME_NAMES[path.home.kind],
