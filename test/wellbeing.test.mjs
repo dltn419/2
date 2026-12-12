@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import { addPlayer, newRoom, selectChoice, stateFor, teacherAction, setPlayerInterests } from '../public/game.mjs';
+import { addPlayer, newRoom, selectChoice, stateFor, teacherAction, setPlayerInterests, updateRoomRules } from '../public/game.mjs';
 import { STATS } from '../public/content.mjs';
 import { newPath, yearlySources } from '../public/life.mjs';
 import { illnessCare } from '../public/health.mjs';
@@ -21,12 +21,15 @@ function game(age = 0, interests = []) {
   return {room,life,view,choose};
 }
 
-test('성장하는 다섯 능력, 건강, 행복, 자금만 관리하고 소수의 차이가 화면에 남는다',()=>{
+test('여덟 수치와 선택 효과를 정수 점수와 만원 단위로 계산한다',()=>{
   const {life} = game();
   assert.deepEqual(Object.keys(STATS), ['health','joy','learning','art','tech','bond','sport','money']);
   assert.deepEqual(Object.keys(life.stats),Object.keys(STATS));
   assert.equal(statNumber('money',life.stats.money),600);
-  assert.equal(statText('health',68.4),'68.4점');
+  assert.equal(statText('health',68.4),'68점');
+  assert.equal(statText('joy',68.5),'69점');
+  assert.deepEqual(pacedEffect(life,{health:-0.5,joy:2.5}),{health:-1,joy:3});
+  assert.deepEqual(pacedEffect(life,{health:0.4,joy:-0.1}),{});
   assert.equal(statText('tech',68.4),'684점');
   assert.equal(statText('money',20.002),'1억 1만원');
   assert.equal(statText('money',0.002),'1만원');
@@ -67,11 +70,76 @@ test('추가 결정을 거쳐도 행복은 한 해에 한 번만 기록하고 �
   assert.equal(life.path.joyYears,1);
   life.stats.joy=35;
   choose('rest');
-  const average = Math.round((first+life.stats.joy)*5)/10;
+  const average = Math.round((first+life.stats.joy)/2);
   assert.equal(life.path.joyYears,2);
   assert.equal(meanJoy(life),average);
   assert.notEqual(average,life.stats.joy);
   assert.equal(view().rankings.joy[0].value,average);
+});
+
+test('같은 정수로 표시되는 평생 행복은 공동 순위다',()=>{
+  const {room,life,view} = game();
+  const b = addPlayer(room,{id:'b',name:'봄',sex:'female',avatar:1});
+  const c = addPlayer(room,{id:'c',name:'여름',sex:'male',avatar:2});
+  for (const [person,sum] of [[life,139],[b.life,140],[c.life,138]]) {
+    Object.assign(person.path,{joySum:sum,joyYears:2});
+  }
+  assert.deepEqual(view().rankings.joy.map(r=>[r.value,r.rank]),[[70,1],[70,1],[69,3]]);
+});
+
+test('작은 연간 효과는 미리 보기나 추가 선택으로 누적되지 않고 정수 단위로 정산된다',()=>{
+  const {life,view,choose} = game(10);
+  life.path.stress = 51;
+  life.stats.health = 68;
+  choose('dream-stem');
+  assert.equal(life.path.trendCarry,undefined);
+  let strain = 0, recovery = 0;
+  for (let i=0; i<10; i++) {
+    // 동일한 회복과 피로가 계속되도록 한 해의 시작 상태를 고정한다.
+    life.path.stress = 51;
+    life.stats.health = 68;
+    life.stats.joy = 60;
+    const before = structuredClone(life);
+    const rows = yearlySources(life);
+    assert.deepEqual(yearlySources(life),rows);
+    assert.deepEqual(life,before);
+    const health = id => rows.find(r=>r.id===id)?.effect.health ?? 0;
+    strain += health('strain');
+    recovery += health('condition');
+    for (const {effect} of rows) {
+      assert.ok(Number.isInteger(effect.health ?? 0) && Number.isInteger(effect.joy ?? 0));
+    }
+    if (!i) {
+      const {scene} = view().me;
+      const rest = scene.choices.find(c=>c.id==='rest');
+      choose('rest');
+      for (const key of ['health','joy']) {
+        const delta = (rest.effect[key]??0) + (scene.base[key]??0);
+        assert.equal(life.stats[key],before.stats[key]+delta);
+        assert.equal(view().me.latest.changes[key]??0,delta);
+      }
+    } else updateState(life,{},false,rows);
+    assert.ok(Object.values(life.path.trendCarry).every(Number.isInteger));
+  }
+  assert.equal(strain,-6);
+  assert.equal(recovery,3);
+  assert.ok(!Object.hasOwn(view().me.life.path,'trendCarry'));
+});
+
+test('이전 판 저장 자료를 열면 건강과 행복은 반올림하고 능력과 잔액은 보존한다',()=>{
+  const {room,life} = game();
+  room.rules = 12;
+  Object.assign(life.stats,{health:49.5,joy:65.4,tech:34.7,money:41.002});
+  life.path.joySum = 130.7;
+  life.path.savings = {balance:1,remainder:0.0004};
+  assert.ok(updateRoomRules(room,1000));
+  assert.equal(life.stats.health,50);
+  assert.equal(life.stats.joy,65);
+  assert.equal(life.path.joySum,131);
+  assert.equal(statNumber('tech',life.stats.tech),347);
+  assert.equal(statNumber('money',life.stats.money),20501);
+  assert.equal(life.path.savings.remainderWon,2000);
+  assert.equal(updateRoomRules(room,1000),false);
 });
 
 test('같은 직업이라도 일과 휴식의 균형에 따라 피로, 건강, 행복이 달라진다',()=>{

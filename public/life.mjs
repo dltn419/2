@@ -544,12 +544,12 @@ function finishedSchool(path) {
   return path.school !== 'outside' || path.diploma;
 }
 
-// 판정은 내부 원값으로 하고, 진행표에 담는 숫자만 화면 단위로 바꿉니다.
+// 진행표와 실제 지원 판정에 같은 정수 단위를 씁니다.
 function statCheck(life, stat, minimum) {
-  const value = life.stats[stat] ?? 0;
-  return { id: stat, label: STATS[stat].label,
-    current: statNumber(stat, value), required: statNumber(stat, minimum),
-    unit: STATS[stat].unit ?? '점', met: value >= minimum };
+  const current = statNumber(stat, life.stats[stat] ?? 0);
+  const required = statNumber(stat, minimum);
+  return { id: stat, label: STATS[stat].label, current, required,
+    unit: STATS[stat].unit ?? '점', met: current >= required };
 }
 
 const needText = need => Object.entries(need)
@@ -751,7 +751,7 @@ function careerPlan(life, path) {
       { label: CAREER_CREDENTIALS[job.education], met: credentials[job.education] };
     const explored = interests.some((field) => fields.includes(field)) || (career === 'athlete' && path.sportYears > 0);
     const readyWithoutDegree = !credential && Object.entries(job.need ?? {})
-      .every(([stat, minimum]) => life.stats[stat] >= careerStatMinimum(life, career, stat, minimum));
+      .every(([stat, minimum]) => statCheck(life, stat, careerStatMinimum(life, career, stat, minimum)).met);
     const advancement = Boolean(job.promotionFrom) || (career === 'coach' && isAthlete(life.career));
     if (job.specialty && !advancement && !credential?.met && !explored && !readyWithoutDegree) continue;
     const followsDream = fields.some((field) => dreamIncludes(dream, field));

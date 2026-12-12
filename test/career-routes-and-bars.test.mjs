@@ -148,7 +148,7 @@ test('주요 막대는 8개만 표시하고 점수·자금·진로 목표를 화
   assert.match(html, /운동 능력 241점/);
   assert.doesNotMatch(html, /애정|코인/);
   assert.match(html, /막대 기준/);
-  assert.match(statGrid({ ...data, health: 49.8 }), /<strong>49\.8<\/strong>/);
+  assert.match(statGrid({ ...data, health: 49.8 }), /<strong>50<\/strong>/);
 });
 
 test('이전 버전 직업명으로 저장된 연대기에서도 경력을 복구한다', () => {

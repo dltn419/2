@@ -4,7 +4,7 @@ import { CAPACITY, MODES, PASS, RANKS, stageAt } from './game.mjs';
 import { assets, IDOL_GRADUATION_ART_MIN, SEXES, careerGoals, careerGrowth, careerInterestGoals, careerPay, careerStatMinimum, lifeBadges, pathNotes, pathOf,
   retirementAge, retirementLumpSum, retirementNetPension, retirementPayout, retirementTax } from './life.mjs';
 import { avatar, changes, escapeHtml as h, icon, numeral, statGrid } from './ui.mjs';
-import { moneyText, roundScore, statNumber, statText } from './units.mjs';
+import { moneyText, statNumber, statText } from './units.mjs';
 import { jobLoad, statusView } from './wellbeing.mjs';
 import { traitsView } from './traits.mjs';
 import { workStoryIntro, workStoryStatus } from './work-stories.mjs';
@@ -222,7 +222,7 @@ function statGuide(life, interests = [], focus) {
         <summary>${icon(item.mark)} ${item.label}${life ? `<strong>${statText(key, life.stats[key] ?? 0)}</strong>` : ''}</summary>
         <p>${statHints[key]}</p>
         ${goal ? `<p class="guide-target">${icon('flag')} ${h(goal.title)} 목표 · ${numeral(goal.required)}${h(goal.unit)}까지
-          ${numeral(roundScore(goal.required - goal.current))}${h(goal.unit)} 남았어요.</p>` : ''}
+          ${numeral(goal.required - goal.current)}${h(goal.unit)} 남았어요.</p>` : ''}
         ${jobs.length ? `<p class="field-note">연봉에 반영되는 직업 · ${jobs.map(({ title }) => h(title)).join(' · ')}</p>` : ''}
       </details>`;
     }).join('')}</div>
@@ -244,7 +244,7 @@ export function gameMenuView(page, life, interests) {
     <li><b>한 해씩 성장</b><p>일상 선택으로 한 살 자라요. 여가·진학·치료·저축은 나이가 그대로예요. 8살부터 익힌 취미는 어른이 돼서 일터의 특별한 제안으로 이어져요.</p></li>
     <li><b>직업과 승진</b><p>‘진로 목표’에서 원하는 일을 고르면 더 필요한 능력에 깃발이 붙어요. 필요한 능력을 키울 수 있는 활동에는 직업 이름이 붙어요.</p></li>
     <li><b>돈과 건강</b><p>‘올해 기본 변화’를 펼치면 수입과 생활비를 볼 수 있어요. 피로가 쌓이거나 유대가 약해지면 능력치 아래에 조언이 나타나요.</p></li>
-    <li><b>노후 준비</b><p>적금은 소수 이자까지 모아 연 4% 복리로 계산해요. 중년과 노년에는 2년 만기 국채·펀드·주식에 투자할 수 있어요.</p></li>
+    <li><b>노후 준비</b><p>적금은 연 4% 복리로 계산해요. 만원 미만의 이자도 다음 해로 이월해요. 중년과 노년에는 2년 만기 국채·펀드·주식에 투자할 수 있어요.</p></li>
     <li><b>다음 세대</b><p>9살에 앞 세대의 상자를 열면 16살에 이야기를 이어 쓸 수 있어요. 삶을 마친 뒤 자녀나 다음 세대로 이어 살거나, 영혼이 되어 이야기를 남길 수 있어요.</p></li>
   </ul>`}`;
 }

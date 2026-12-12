@@ -159,7 +159,8 @@ test('선택은 비용과 건강 감소, 필요한 능력을 먼저 보여 주�
   const choice = html.slice(start, end);
   const details = html.slice(end);
   assert.match(choice, /자금 −30만원/);
-  assert.match(choice, /건강 −0\.5/);
+  assert.match(choice, /건강 −1</);
+  assert.doesNotMatch(choice, /건강 −0/);
   assert.match(choice, /기술력 \+7/);
   assert.match(choice, /특기로 열린 기회/);
   assert.match(choice, /기술력 성장/);
@@ -176,7 +177,7 @@ test('프로필과 순위, 선택 결과는 능력치와 원화를 같은 단위
   player.life.stats.tech = 46.2;
   player.life.stats.money = 26.024;
   player.life.stats.joy = 90;
-  player.life.path.joySum = 195;
+  player.life.path.joySum = 196;
   player.life.path.joyYears = 3;
   const state = stateFor(room, 'one');
   const profile = profileView(profileFor(room, 'one'), 0);

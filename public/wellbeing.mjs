@@ -1,5 +1,5 @@
 import { CAREERS, pick } from './content.mjs';
-import { ABILITIES, roundScore } from './units.mjs';
+import { ABILITIES, fromStatNumber, roundScore, statNumber } from './units.mjs';
 
 const fatigue = [
   ['여유로움', '몸과 마음을 돌볼 여유가 있어요.'],
@@ -24,7 +24,7 @@ function level(value, names) {
   return { level: index, label, hint };
 }
 export function meanJoy(life) {
-  return life.path?.joyYears ? roundScore(life.path.joySum / life.path.joyYears) : life.stats.joy;
+  return Math.round(life.path?.joyYears ? life.path.joySum / life.path.joyYears : life.stats.joy);
 }
 export function statusView(life) {
   return { stress: level(stressOf(life.path), fatigue), connection: level(tiesOf(life.path), ties), average: meanJoy(life) };
@@ -34,14 +34,15 @@ export function statusView(life) {
 export function pacedEffect(life, effect) {
   const result = {};
   for (const [stat, value] of Object.entries(effect)) {
-    if (!ABILITIES.includes(stat) || value <= 0) {
-      result[stat] = value;
+    const points = statNumber(stat, value);
+    if (!ABILITIES.includes(stat) || points <= 0) {
+      if (points || value === 0) result[stat] = fromStatNumber(stat, points);
       continue;
     }
-    const score = life.stats[stat] ?? 0;
-    const rate = score < 50 ? 1 : score < 70 ? 0.85 : score < 85 ? 0.55 : score < 95 ? 0.3 : 0.15;
-    const gain = Math.min(100 - score, Math.max(0.1, value * rate));
-    if (gain > 0) result[stat] = roundScore(gain);
+    const score = statNumber(stat, life.stats[stat] ?? 0);
+    const rate = score < 500 ? 100 : score < 700 ? 85 : score < 850 ? 55 : score < 950 ? 30 : 15;
+    const gain = Math.min(1000 - score, Math.max(1, Math.round(points * rate / 100)));
+    if (gain > 0) result[stat] = fromStatNumber(stat, gain);
   }
   return result;
 }
@@ -62,8 +63,9 @@ function workload({ age, career, path }) {
 }
 
 // A bonus decision can have its own impact, but it never advances the clock.
-export function updateState(life, option, bonus) {
+export function updateState(life, option, bonus, sources = []) {
   const { path } = life;
+  if (!bonus) path.trendCarry = annualPoints(life, sources).carry;
   const stress = stressOf(path), connection = tiesOf(path);
   const load = bonus ? 0 : workload(life) - stress * 0.24;
   const drift = bonus ? 0 : (36 - connection) * 0.09 - (stress >= 60 ? 1.5 : 0);
@@ -76,20 +78,38 @@ export function updateState(life, option, bonus) {
   return '';
 }
 
-// Annual changes refer to the state at the beginning of the year. A decision
-// affects that state next year, so a preview and the year's actual cost agree.
-export function annualTrends(life, sources) {
+// Ten ticks make a point. Carry each recurring effect's rounding error forward
+// separately so a light but persistent strain costs 3 points in 5 years.
+// Previews are pure. Only updateState commits the carry, once per completed year.
+function annualPoints(life, sources) {
   const { age, path, stats } = life;
   const stress = stressOf(path), connection = tiesOf(path);
-  const strain = stress >= 80 ? 3.5 : stress >= 60 ? 1.8 : stress >= 50 ? 0.6 : 0;
-  const recovery = roundScore((72 - stats.health) * (age >= 72 ? 0.046 : 0.078));
-  if (Math.abs(recovery) >= 0.3) sources.push({id:'condition', label: recovery > 0 ? '몸의 자연 회복' : '컨디션 유지에 드는 힘', effect:{health:recovery}});
-  if (strain) sources.push({id:'strain',label:'쌓인 피로',effect:{health:-strain}});
+  const carry = { ...path.trendCarry };
+  const settle = (key, ticks) => {
+    if (Math.abs(ticks) < 3) return 0;
+    const total = ticks + (carry[key] ?? 0);
+    const points = Math.floor((total + 5) / 10);
+    carry[key] = total - points * 10;
+    return points;
+  };
+  const strain = settle('strain', stress >= 80 ? -35 : stress >= 60 ? -18 : stress >= 50 ? -6 : 0);
+  const recovery = settle('condition', Math.round((72 - stats.health) * (age >= 72 ? 46 : 78) / 100));
   const short = sources.some(s => s.id === 'living-aid');
-  const target = 57 + (connection - 50) * 0.37 + (stats.health - 65) * 0.22 -
-    Math.max(0,stress - 30) * 0.46 - (path.illness?.serious ? 12 : path.illness ? 5 : 0) - (short ? 7 : 0);
-  const joy = roundScore((target - stats.joy) * 0.22);
-  if (Math.abs(joy) >= 0.3) sources.push({ id:'daily-joy',label:'일상의 행복',term:short ? '생활비 부족' : path.illness ? '치료 중' :
+  const baseline = 57 - (path.illness?.serious ? 12 : path.illness ? 5 : 0) - (short ? 7 : 0);
+  // The gap is in thousandths. Close 22% of it each year, converted to ticks.
+  const gap = (baseline - stats.joy) * 1000 + (Math.round(connection * 10) - 500) * 37 +
+    (stats.health - 65) * 220 - Math.max(0, Math.round(stress * 10) - 300) * 46;
+  const joy = settle('joy', Math.round(gap * 22 / 10000));
+  return { strain, recovery, short, joy, carry };
+}
+
+export function annualTrends(life, sources) {
+  const { path } = life;
+  const stress = stressOf(path), connection = tiesOf(path);
+  const { strain, recovery, short, joy } = annualPoints(life, sources);
+  if (recovery) sources.push({id:'condition', label: recovery > 0 ? '몸의 자연 회복' : '컨디션 유지에 드는 힘', effect:{health:recovery}});
+  if (strain) sources.push({id:'strain',label:'쌓인 피로',effect:{health:strain}});
+  if (joy) sources.push({ id:'daily-joy',label:'일상의 행복',term:short ? '생활비 부족' : path.illness ? '치료 중' :
     stress >= 60 ? '피로 누적' : connection < 40 ? '외로움' : connection >= 60 ? '곁에 있는 사람들' : '건강과 마음의 변화', effect:{joy} });
   return sources.map(source => ({...source, effect:pacedEffect(life,source.effect)}));
 }

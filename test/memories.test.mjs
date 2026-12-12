@@ -66,7 +66,7 @@ test('전세·자가, 투자 만기, 일시금과 분할 연금의 중복 계산
     assert.equal(assets(life).saved,left);
   }
 });
-test('소액 적금도 소수 이자를 이월해 복리로 증가한다',()=>{
+test('소액 적금도 만원 미만 이자를 원 단위로 이월해 복리로 증가한다',()=>{
   const room=newRoom({code:'ABC234',seed:'sample',name:'적금',settings:{pace:'personal'},now:1});
   const {life}=addPlayer(room,{id:'one',name:'학생',avatar:0,sex:'female'});
   life.age=30;life.stats.money=100;life.career='staff';
@@ -78,7 +78,7 @@ test('소액 적금도 소수 이자를 이월해 복리로 증가한다',()=>{
     selectChoice(room,'one',{round:turn.number,scene:s.key,choice:s.bonus?s.fallback:'rest'},1);
   }
   assert.equal(life.path.savings.balance,12.006);
-  assert.ok(Math.abs(life.path.savings.remainder-((1.04**10-1)/.04-12.006))<.00001);
+  assert.equal(life.path.savings.remainderWon,536);
 });
 test('두 투자금에서 손실 위험을 감수하는 상품의 평균 수령액이 높다',()=>{
   for(const amount of [8,12]){

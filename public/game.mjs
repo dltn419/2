@@ -1,7 +1,7 @@
 import { activity } from './activities.mjs';
 import { economicOpportunity, priceChoice } from './economy.mjs';
 import { rememberTraits, specialOpportunity, traitBonus } from './traits.mjs';
-import { ABILITIES, MONEY_SCALE, roundMoney, roundScore, statText } from './units.mjs';
+import { ABILITIES, MONEY_SCALE, fromStatNumber, roundMoney, statNumber, statText } from './units.mjs';
 import { meanJoy, pacedEffect, statusOpportunity, updateState } from './wellbeing.mjs';
 import { observation, signature } from './variety.mjs';
 import { pursue } from './hobbies.mjs';
@@ -20,7 +20,7 @@ import { fallIll, illnessDeathRisk, settleHealth } from './health.mjs';
 import { workStory } from './work-stories.mjs';
 
 export const CAPACITY = 20;
-export const RULE_VERSION = 12;
+export const RULE_VERSION = 13;
 export const DEFAULTS = { years: 1, seconds: 0, maxAge: 100, pace: 'personal' };
 const EXTRA_SECONDS = 12;
 export const PASS = { id: 'pass', title: '이번에는 기다리기', detail: '잠시 쉬며 친구들의 이야기를 지켜봐요.', effect: {} };
@@ -147,9 +147,9 @@ function choiceSources(life, option, bonus, before) {
 function sumEffects(...effects) {
   const total = {};
   for (const effect of effects) {
-    for (const [stat, delta] of Object.entries(effect)) total[stat] = (total[stat] ?? 0) + delta;
+    for (const [stat, delta] of Object.entries(effect)) total[stat] = (total[stat] ?? 0) + statNumber(stat, delta);
   }
-  for (const stat of Object.keys(total)) total[stat] = (stat === 'money' ? roundMoney : roundScore)(total[stat]);
+  for (const stat of Object.keys(total)) total[stat] = fromStatNumber(stat, total[stat]);
   return total;
 }
 
@@ -240,7 +240,7 @@ function choicesFor(room, player) {
     }
     const conditions = [...(option.conditions ?? []), ...Object.entries(need).map(([stat, minimum]) => ({
       label: `${STATS[stat].label} ${statText(stat,minimum)}`,
-      met: life.stats[stat] >= minimum,
+      met: statNumber(stat, life.stats[stat]) >= statNumber(stat, minimum),
     }))];
     const locked = [option.locked, ...conditions.filter((condition) => !condition.met).map((condition) => `${condition.label} 필요`)]
       .filter(Boolean).join(' · ');
@@ -318,11 +318,10 @@ function everydayScene(room, life) {
 function applyEffects(life, effects) {
   const changes = {};
   for (const [stat, delta] of Object.entries(effects)) {
-    const before = life.stats[stat];
-    const round = stat === 'money' ? roundMoney : roundScore;
-    const max = stat === 'money' ? Infinity : 100;
-    life.stats[stat] = round(Math.max(0, Math.min(max, before + delta)));
-    if (life.stats[stat] !== before) changes[stat] = round(life.stats[stat] - before);
+    const before = statNumber(stat, life.stats[stat]);
+    const after = Math.max(0, Math.min(STATS[stat].max ?? Infinity, before + statNumber(stat, delta)));
+    life.stats[stat] = fromStatNumber(stat, after);
+    if (after !== before) changes[stat] = fromStatNumber(stat, after - before);
   }
   return changes;
 }
@@ -413,17 +412,18 @@ function changeLife(room, player, year, option, entry) {
   const event = !option.action && age >= 7 && chance % 7 === 0 ? LIFE_EVENTS[moment] : null;
   if(event) (option.page??={}).moment=moment;
   const sources = entry.yearly;
-  option.notice = [rememberTraits(life,option),updateState(life,option,false)].filter(Boolean).join(' ');
+  option.notice = [rememberTraits(life,option),updateState(life,option,false,sources)].filter(Boolean).join(' ');
   const salary = sources.find(({ id }) => id === `job-${life.career}`)?.effect.money ?? 0;
   const savings = sources.find(({ id }) => id === 'retirement-saving');
   const ordinaryEffects = sumEffects(option.effect, pacedEffect(life,event?.effect ?? {}),
     ...sources.filter(({ id }) => id !== 'retirement-saving').map((source) => source.effect));
   // 실제로 낼 수 있는 자금만 적립해 부족한 해에 공짜 저축이 생기지 않게 합니다.
-  const deposit = savings ? Math.min(savings.target ?? -savings.effect.money,
-    roundMoney(Math.max(0, life.stats.money + (ordinaryEffects.money ?? 0)))) : 0;
-  const effects = deposit ? { ...ordinaryEffects, money: (ordinaryEffects.money ?? 0) - deposit } : ordinaryEffects;
+  const net = statNumber('money', ordinaryEffects.money ?? 0);
+  const deposit = savings ? Math.min(statNumber('money', savings.target ?? -savings.effect.money),
+    Math.max(0, statNumber('money', life.stats.money) + net)) : 0;
+  const effects = deposit ? { ...ordinaryEffects, money: fromStatNumber('money', net - deposit) } : ordinaryEffects;
   const changes = applyEffects(life, effects);
-  life.path.joySum = roundScore((life.path.joySum ?? 0) + life.stats.joy);
+  life.path.joySum = (life.path.joySum ?? 0) + life.stats.joy;
   life.path.joyYears = (life.path.joyYears ?? 0) + 1;
   // 올해 만기 지급은 매년 정산 과정에서 단 한 번만 반영합니다.
   for (const investment of life.path.investments ?? []) {
@@ -431,12 +431,12 @@ function changeLife(room, player, year, option, entry) {
   }
   if (life.path.savings && !life.path.savings.payoutMode && life.path.retired === null) {
     const account = life.path.savings;
-    const balance = roundMoney(Math.max(0, account.balance ?? 0));
-    const rate = account.interestRate ?? 0.04;
-    const accrued = Math.round((balance + (account.remainder ?? 0)) * (1 + rate) * 1e6)/1e6;
-    const settled = Math.floor(accrued * MONEY_SCALE + 1e-8) / MONEY_SCALE;
-    account.balance = roundMoney(settled + deposit);
-    account.remainder = Math.max(0, accrued - settled);
+    // 이자는 원 단위로 계산하고, 만원이 되기 전까지 남은 원 단위를 보관합니다.
+    const balanceWon = statNumber('money', Math.max(0, account.balance ?? 0)) * 10000 + (account.remainderWon ?? 0);
+    const percent = Math.round((account.interestRate ?? 0.04) * 100);
+    const accruedWon = balanceWon + Math.round(balanceWon * percent / 100);
+    account.balance = fromStatNumber('money', Math.floor(accruedWon / 10000) + deposit);
+    account.remainderWon = accruedWon % 10000;
   }
   // 연습생은 수입이 없어도 실제로 연습한 연수가 누적되어야 데뷔 심사가 열립니다.
   if (salary || (life.career === 'idol' && life.path.service?.status !== 'serving')) creditWorkYear(life);
@@ -568,16 +568,22 @@ export function updateRoomRules(room, now) {
       if (previous < 12) {
         life.path = { ...newPath(), ...life.path };
         life.stats = { ...INITIAL_STATS, ...life.stats };
-        for (const stat of Object.keys(STATS)) {
-          const value = life.stats[stat];
-          life.stats[stat] = stat === 'money' ? roundMoney(Math.max(0,value)) : roundScore(Math.min(100,Math.max(0,value)));
-        }
+      }
+      for (const stat of Object.keys(STATS)) {
+        const points = Math.max(0, Math.min(STATS[stat].max ?? Infinity, statNumber(stat, life.stats[stat])));
+        life.stats[stat] = fromStatNumber(stat, points);
       }
       if (previous < 10) upgradeLifePath(life, hash(`${room.seed}:${player.id}:${life.generation}`));
+      life.path.joySum = Math.round(life.path.joySum ?? 0);
+      const savings = life.path.savings;
+      if (savings?.remainder != null) {
+        savings.remainderWon = Math.round(savings.remainder * MONEY_SCALE * 10000);
+        delete savings.remainder;
+      }
     }
   }
   if (previous >= 3) {
-    if (room.phase === 'play') {
+    if (previous < 12 && room.phase === 'play') {
       for (const player of room.players) {
         if (!player.choice || player.mode !== 'alive' || player.afterlifeDone) continue;
         // 이미 제출한 해는 새 재테크·승진 선택을 건너뜁니다.
@@ -767,7 +773,7 @@ function visibleRecord(entry) {
 
 function lifeView(life, history = life.history) {
   const { age, generation, career, stats, end } = life;
-  const { healthBurden, grants, ...path } = pathOf(life);
+  const { healthBurden, grants, trendCarry, ...path } = pathOf(life);
   return { age, generation, career, stats: { ...stats }, end, history: history.map(visibleRecord), path };
 }
 
