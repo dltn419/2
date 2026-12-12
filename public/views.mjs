@@ -1,3 +1,6 @@
+import { peopleView } from './relationships.mjs';
+import { keepsakeView, memoryView, stageView } from './keepsakes.mjs';
+import { musicControls } from './music.mjs';
 import { appearance, landscape, portrait } from './portrait.mjs';
 import { AVATARS, CAREER_CREDENTIALS, CAREER_GROUPS, CAREER_PROMOTIONS, CAREERS, MAX_CAREER_INTERESTS, STAGES, STATS, isStartingCareer } from './content.mjs';
 import { CAPACITY, MODES, PASS, RANKS, stageAt } from './game.mjs';
@@ -245,7 +248,7 @@ export function gameMenuView(page, life, interests) {
     <li><b>직업과 승진</b><p>‘진로 목표’에서 원하는 일을 고르면 더 필요한 능력에 깃발이 붙어요. 필요한 능력을 키울 수 있는 활동에는 직업 이름이 붙어요.</p></li>
     <li><b>돈과 건강</b><p>‘올해 기본 변화’를 펼치면 수입과 생활비를 볼 수 있어요. 피로가 쌓이거나 유대가 약해지면 능력치 아래에 조언이 나타나요.</p></li>
     <li><b>노후 준비</b><p>적금은 연 4% 복리로 계산해요. 만원 미만의 이자도 다음 해로 이월해요. 중년과 노년에는 2년 만기 국채·펀드·주식에 투자할 수 있어요.</p></li>
-    <li><b>다음 세대</b><p>9살에 앞 세대의 상자를 열면 16살에 이야기를 이어 쓸 수 있어요. 삶을 마친 뒤 자녀나 다음 세대로 이어 살거나, 영혼이 되어 이야기를 남길 수 있어요.</p></li>
+    <li><b>인생 결산과 다음 세대</b><p>기록장에서 회상을 다시 보고 결산 이미지를 저장해요. 영혼으로 머물다 다음 세대로 이어 갈 수도 있어요. 9살에 앞 세대의 상자를 열면 16살에 이야기가 이어져요.</p></li>
   </ul>`}`;
 }
 
@@ -298,6 +301,7 @@ export function homeView(code, selected, saved) {
         <figcaption><span>${icon('sun')} 100년 마을</span></figcaption>
       </figure>
     </section>
+    ${musicControls()}
     <div class="chapter-road"><span>인생의 여정</span><ol>${stageNames}<li>그다음 이야기</li></ol></div>
     <section class="entry-grid" aria-label="게임 시작">
       <article id="join" class="panel entry-panel">
@@ -365,22 +369,27 @@ function lifeStage(life, stage) {
 }
 
 function villageCast(me, look) {
-  const figure = (index, sex, age, style) => !look || me.mode === 'spirit'
-    ? avatar(index, style ? me.mode : 'alive', sex)
+  const figure = (index, sex, age, style, self=false) => !look || (self && me.mode === 'spirit')
+    ? avatar(index, self ? me.mode : 'alive', sex)
     : `<span class="avatar">${portrait(index, sex, age, style)}</span>`;
   const path = pathOf(me.life);
   const member = (label, image, role) =>
     `<span class="village-person ${role}">${image}<span class="village-person-label">${h(label)}</span></span>`;
-  const family = [member('나', figure(me.avatar, path.sex, me.age, look), 'village-self')];
+  const family = [member('나', figure(me.avatar, path.sex, me.age, look, true), 'village-self')];
+  const people = peopleView(me.life);
+  const companion = person => person && appearance({age:person.age, career:person.career},
+    person.age>=65 ? {retired:65} : {});
+  const partner = people.find(p=>p.id==='partner');
   const spouse = path.sex === 'female' ? 'male' : 'female';
-  if (path.married !== null) family.push(member(path.romance?.name ?? '배우자',
-    figure((me.avatar + 3) % AVATARS.length, spouse, me.age), 'village-spouse'));
+  if (path.married !== null && !partner?.deceased) family.push(member(path.romance?.name ?? '배우자',
+    figure((me.avatar + 3) % AVATARS.length, spouse, partner?.age ?? me.age, companion(partner)), 'village-spouse'));
   for (const [index, born] of path.children.entries()) {
     const age = Math.max(0, me.age - born);
     const label = `${index === 0 ? '첫째' : '둘째'} · ${age}살`;
     const role = age < 7 ? 'village-young' : age < 19 ? 'village-child' : 'village-grown';
-    const sex = (born + index + me.avatar) % 2 ? 'female' : 'male';
-    family.push(member(label, figure((me.avatar + 1 + 3 * index) % AVATARS.length, sex, age), role));
+    const child = people.find(p=>p.id==='child'+index);
+    const sex = child?.sex ?? ((born + index + me.avatar) % 2 ? 'female' : 'male');
+    family.push(member(label, figure((me.avatar + 1 + 3 * index) % AVATARS.length, sex, age, companion(child)), role));
   }
   return `<div class="village-cast" role="group" aria-label="${family.length > 1 ? '마을의 나와 가족' : '마을의 내 캐릭터'}">${family.join('')}</div>`;
 }
@@ -416,11 +425,11 @@ function playerScene(me, workplace) {
   const badge = workplace?.record ? '완성' : workplace?.title ? '진행 중' : '';
   const path = pathOf(life);
   const badges = lifeBadges(life).filter((label) => label !== SEXES[path.sex]);
-  if (path.romance) badges.push(`${path.married !== null ? '배우자' : '연인'} ${path.romance.name} · 애정 ${affectionLabel(path.romance)}`);
+  if (path.romance && path.romance.deceasedAt == null) badges.push(`${path.married !== null ? '배우자' : '연인'} ${path.romance.name} · 애정 ${affectionLabel(path.romance)}`);
   const look = appearance(life, path);
   return `<section class="room-hero play-portrait${me.mode === 'spirit' ? ' spirit-hero' : ''}">
     <div class="room-hero-art" data-room="${look.room}">
-      ${landscape(look)}
+      ${stageView(life,look,me.mode) || landscape(look)}
       <span class="scene-place">${h(look.place)}</span>
       ${villageCast(me, look)}
       ${badge ? `<span class="scene-medal" aria-label="${h(workplace.title)} ${badge}" title="${h(workplace.title)}">${icon(workplace.record ? 'trophy' : workplace.mark)}</span>` : ''}
@@ -637,7 +646,7 @@ function choiceCard(option, me, bonus) {
         option.talent ? '<small class="story-link talent">특기로 열린 기회</small>' :
         option.continuation ? '<small class="story-link">이어지는 이야기</small>' : ''}${h(option.title)}</strong>
       <span class="choice-tag" aria-hidden="true">${icon(locked ? 'lock' : picked ? 'check' : option.opportunity ? 'spark' : 'arrow')}</span></span>
-    <span class="choice-detail">${h(option.detail)}</span>
+    ${option.detail ? `<span class="choice-detail">${h(option.detail)}</span>` : ''}
     ${option.traitNote ? `<small class="trait-note${option.talent ? ' talent' : ''}">${icon('spark')} ${h(option.traitNote)}</small>` : ''}
     ${visible ? `<span class="choice-bottom">${option.recurring ? '<span class="effect-once">한 번</span>' : ''}${visible}</span>` : ''}
     ${option.career && option.opportunity ? '<small class="choice-dream">꿈과 이어져요</small>' : ''}
@@ -721,11 +730,12 @@ export function choiceFeedbackView(state) {
   const notice = !pending && result.notice;
   const raise = !pending && result.raise;
   const details = !pending && (result.text ?? '').replace(notice || '', '').trim();
-  const heading = pending ? '제출한 선택' : result.achievement ?? '선택 결과';
-  return `<div class="choice-feedback-note${!pending && result.achievement ? ' achieved' : ''}" data-choice-result="${h(key)}">
-    <span class="choice-feedback-icon">${icon(pending ? 'clock' : result.achievement ? 'trophy' : result.mark ?? 'book')}</span>
+  const heading = pending ? '제출한 선택' : result.achievement ?? (result.highlight ? '인생의 한 장면' : '선택 결과');
+  return `<div class="choice-feedback-note${!pending && (result.achievement || result.highlight) ? ' achieved' : ''}" data-choice-result="${h(key)}">
+    <span class="choice-feedback-icon">${icon(pending ? 'clock' : result.achievement ? 'trophy' : result.highlight ? 'spark' : result.mark ?? 'book')}</span>
     <div><div class="result-title"><strong>${h(heading)}</strong>
       ${!pending && result.decisionAge !== undefined ? `<span>${result.decisionAge}살</span>` : ''}</div>
+      ${!pending && result.choiceId==='retire' ? memoryView(me.life,{avatar:me.avatar,kind:'retire',age:result.decisionAge,career:result.career}) : ''}
       <p>${subject ? `<strong>${h(subject)}</strong> ` : ''}${h(line)}</p>
       ${notice ? `<p class="result-notice">${icon('spark')} ${h(notice)}</p>` : ''}
       ${deltas || raise ? `<div class="delta-list">${deltas}
@@ -744,7 +754,7 @@ function affectionLabel(person) {
 function relationshipDetails(life) {
   const path = pathOf(life);
   const person = path.romance;
-  if (!person) return '';
+  if (!person || person.deceasedAt!=null) return '';
   const age = Math.max(19, life.age + (person.ageOffset ?? 0));
   return `<p class="life-extra">${icon('heart')} <strong>${path.married !== null ? '배우자' : '연인'} · ${h(person.name)}</strong>
     <span>${age}세 · ${h(CAREERS[person.career]?.title ?? '회사원')} · 애정 ${affectionLabel(person)}</span></p>`;
@@ -805,7 +815,7 @@ function playerView(session, state) {
       careerGroup === 'other' && !locked) : [];
     const lockedJobs = careerScene ? scene.choices.filter(({ locked, careerGroup }) =>
       locked && careerGroup !== 'advancement') : [];
-    const choices = scene.choices.filter((item) => !item.educationGroup &&
+    const choices = scene.choices.filter((item) => !item.thread && !item.educationGroup &&
       (!careerScene || (!item.locked && item.careerGroup !== 'advancement' &&
         (!currentJob || item.id === 'rest'))));
     const workChoices = scene.work ? choices.filter(({ action }) => action?.kind === 'work-story') : [];
@@ -820,8 +830,15 @@ function playerView(session, state) {
       ${result}
       ${scene.canReturnToEducation ? `<div class="career-return">${button('choose', '진학 선택으로 돌아가기', 'book', 'secondary', 'data-id="return-education"')}</div>` : ''}
       ${scene.healthWarning ? `<p class="health-warning">${icon('heart')} 큰 병을 치료 중이에요. 올해는 회복에 집중해요.</p>` : ''}
-      ${me.mode === 'fork' && me.life.end ? `<p class="fork-note">${icon('book')} ${h(me.life.end.note)}</p>` : ''}
+      ${bookLink(me.life)}
       ${yearlyView(scene)}
+      ${(scene.threads??[]).map((thread,i)=>{
+        const items=scene.choices.filter(c=>c.threadIndex===i).map(c=>c.detail===thread.detail ? {...c,detail:''} : c);
+        if(i || scene.work) return choiceSection('thread-'+i,thread.title,items,me,false,thread.detail);
+        return `<section class="story-thread"><div class="thread-caption">${icon('spark')} ${h(thread.label)} · 한 해 선택</div>
+          <h3>${h(thread.title)}</h3><p>${h(thread.detail)}</p><div class="choice-grid">${items.map(item=>choiceCard(item,me,false)).join('')}</div>
+        </section><div class="thread-alternative">또는 · ${h(scene.title)}</div>`;
+      }).join('')}
       ${scene.work ? `<div class="choice-grid work-choices">${workChoices.map((item) => choiceCard(item, me, false)).join('')}</div>
         ${choiceSection('daily', scene.title, dailyChoices, me, false, scene.detail)}` :
         `<div class="choice-grid">${dailyChoices.map((item) => choiceCard(item, me, scene.bonus)).join('')}</div>`}
@@ -944,27 +961,50 @@ export function roomView(session, state, { pane, rank, offline }) {
   </div>`;
 }
 
+function bookLink(life,index) {
+  if (!life.end) return '';
+  const action = index===undefined ? '' : ` data-index="${index}"`;
+  return `<div class="book-link"><p class="fork-note">${icon('book')} ${h(life.end.note)}</p>
+    ${life.end.story ? `<h3>${h(life.end.story.title)}</h3>
+      <div class="actions">${button('album','인생 결산','book','primary',action)}${button('cinema','회상 다시 보기','play','secondary',action)}</div>` : ''}</div>`;
+}
+
+function peopleList(life,avatarId){
+  const people=peopleView(life);
+  if (!people.length) return '';
+  return `<h3>함께한 사람들</h3><div class="people-list">${people.map((p,i)=>{
+    const look=appearance({age:p.age,career:p.career},p.age>=65 ? {retired:65} : {});
+    const index=p.id==='partner'?3:p.id==='daon'?2:p.id==='child0'?1:4;
+    return `<div class="person-record${p.deceased?' in-memory':''}">${portrait((avatarId+index)%AVATARS.length,p.sex,p.age,look,true)}
+      <div><strong>${h(p.role)} · ${h(p.name)}</strong> ${p.deceased?'향년 ':''}${p.age}살
+      <div>${h(p.label)} · ${h(p.detail)}</div></div></div>`;
+  }).join('')}</div>`;
+}
+
 export function profileView(profile, index) {
   const life = profile.lives[index];
   const badges = lifeBadges(life);
   const notes = pathNotes(life);
   const wealth = assets(life);
   const traits = traitsView(life);
-  const visits = index === profile.lives.length - 1 ? profile.visits : [];
+  const visits = index === profile.lives.length - 1 ? profile.visits : life.end?.visits ?? [];
   const entries = [...life.history, ...visits].reverse().sort((left, right) => right.year - left.year);
   const hobbies=Object.values(pathOf(life).hobbies??{});
+  const memories=life.history.filter(e=>e.highlight);
   const awards=life.history.filter(h=>h.achievement && !h.workplace);
   const achievements = Object.values(pathOf(life).workStories ?? {}).filter(({ record }) => record);
   return `
     <div class="profile-title">${avatar(profile.avatar, profile.mode, pathOf(life).sex)}<div><strong>${h(profile.name)}</strong><span>${[life.generation + '대', life.age + '살', ...badges].map(h).join(' · ')}</span></div></div>
     ${profile.lives.length > 1 ? `<div class="rank-filters" aria-label="세대 고르기">${profile.lives.map((record, recordIndex) =>
       `<button type="button" class="filter mint" data-action="generation" data-index="${recordIndex}" aria-pressed="${index === recordIndex}">${record.generation}대</button>`).join('')}</div>` : ''}
-    ${life.end ? `<p class="fork-note">${icon('flag')} ${h(life.end.note)}</p>` : ''}
+    ${bookLink(life,index)}
+    ${keepsakeView(life,profile.avatar)}
     ${statGrid(life.stats)}
     ${wellbeingView(life, 'profile')}
     <p class="life-extra">${icon('coin')} <strong>총자산 ${moneyText(wealth.total)}</strong>
       <span>현금 ${moneyText(wealth.cash)} · 집/보증금 ${moneyText(wealth.house)} · 투자 원금 ${moneyText(wealth.invested)} · 저축/남은 연금 ${moneyText(wealth.saved)}</span></p>
     ${relationshipDetails(life)}
+    ${peopleList(life,profile.avatar)}
     ${retirementDetails(life)}
     ${traits.length ? `<h3>발견한 나의 강점</h3><div class="trait-list">${traits.map(({ label, detail }) =>
       `<p class="life-extra">${icon('spark')} <strong>${h(label)}</strong><span>${h(detail)}</span></p>`).join('')}</div>` : ''}
@@ -974,13 +1014,14 @@ export function profileView(profile, index) {
     ${achievements.length ? `<h3>일터에서 해낸 일</h3><ul class="work-records">${achievements.map(({ record, at }) =>
       `<li>${icon('trophy')} <strong>${h(record)}</strong><span>${at}살</span></li>`).join('')}</ul>` : ''}
     ${notes.length ? `<h3>지나온 길</h3><div class="life-chips">${notes.map((note) => `<span>${h(note)}</span>`).join('')}</div>` : ''}
+    ${memories.length ? `<h3>인생의 주요 장면</h3><div class="album-stamps">${memories.map(e=>`<div><b>${e.decisionAge}살</b> ${h(e.achievement??e.title)}</div>`).join('')}</div>` : ''}
     <h3>인생 연대기</h3>
     <p class="field-note timeline-hint">선택을 누르면 그해의 자세한 이야기를 볼 수 있어요.</p>
     ${entries.length ? `<ol class="timeline">${entries.map((entry) => `<li>
       <details class="timeline-entry">
         <summary>
           <span class="timeline-year">${entry.type === 'spirit' ? '영혼' : `${entry.decisionAge ?? entry.age}살`}${entry.type === 'bonus' ? '<small>추가 선택</small>' : ''}</span>
-          <span class="timeline-main"><strong>${h(entry.achievement ?? entry.title)}</strong>
+          <span class="timeline-main"><strong>${entry.highlight ? icon('spark') : ''}${h(entry.achievement ?? entry.title)}</strong>
             ${entry.changes && Object.keys(entry.changes).length ? `<span class="delta-list">${changes(entry.changes)}</span>` : ''}
           </span>
         </summary>

@@ -28,7 +28,7 @@ customElements.define('pixel-art', class extends HTMLElement {
     if (!svg) return;
     const world = this.classList.contains('life-world');
     const mini = this.hasAttribute('mini');
-    const [w,h] = world ? [432,134] : mini ? [40,42] : [58,92];
+    const [w,h] = world ? [432,134] : mini ? [48,50] : [92,146];
     const drawing = svg.cloneNode(true);
     drawing.setAttribute('width',w);
     drawing.setAttribute('height',h);

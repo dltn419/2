@@ -224,7 +224,7 @@ function measureRepeats() {
         item('visible',age,text,group);
         // In views.mjs only workplace stories and the separate rest button
         // are expanded on a workplace screen. Other annual cards are folded.
-        if (!s.work || work || (card.id==='rest' && s.pauseId!=null)) item('front',age,text);
+        if ((!s.work && !(card.threadIndex>0)) || work || (card.id==='rest' && s.pauseId!=null)) item('front',age,text);
         item('all',age,text);
       }
     }
@@ -313,7 +313,11 @@ function simulate({job, seed, trace, until, style}) {
     }
   }
   if (step===360) throw Error('Unfinished life after 360 turns');
-  return { job, seed, sex, policy, entered:p.entered, age:life.age, end:life.end?.reason ?? 'truncated',
+  if (life.end?.ledger && (!life.end.story?.title || life.end.ledger.points.length !== life.age))
+    throw Error('Incomplete life record '+job+' '+seed);
+  return { job, seed, sex, policy, entered:p.entered, age:life.age,
+    title:life.end?.story?.title, moments:life.end?.story?.moments.length,
+    threads:life.history.filter(h=>h.thread).map(h=>h.choiceId), end:life.end?.reason ?? 'truncated',
     married:life.path.married!==null, children:life.path.children.length,
     debut:life.path.idolDebutAge, count, ages, stages, incidents,
     repeats:repetition.totals, examples:repetition.examples,
@@ -338,9 +342,10 @@ function repeatSummary(rows, breakdown) {
     for (let i=0;i<4;i++) total[i] += counts[i];
   }
   const result = {};
+  const frequency=(n,total)=>total ? Number((100*n/total).toFixed(6)) : null;
   for (const [key,[cards,repeated,late,lateRepeated]] of Object.entries(aggregate)) {
-    result[key] = {cards,repeated,pct:percent(repeated,cards)};
-    result[key+'60'] = {cards:late,repeated:lateRepeated,pct:percent(lateRepeated,late)};
+    result[key] = {cards,repeated,pct:frequency(repeated,cards)};
+    result[key+'60'] = {cards:late,repeated:lateRepeated,pct:frequency(lateRepeated,late)};
   }
   return result;
 }
@@ -439,7 +444,7 @@ async function main() {
   if (values.out) writeFileSync(values.out,text);
   else process.stdout.write(text);
   const {n,reached,onlyRestEpisode,duplicateIdScreens,repeats} = report.overall;
-  console.error(`목표 도달 ${reached}/${n} | 미도달 직종 ${selected.filter(j=>!report.byJob[j].reached).join(',') || '없음'} | 노후 연간 선택지 반복 ${repeats.visible60.pct ?? '-'}% | 휴식만 가능한 에피소드 ${onlyRestEpisode} | 중복 ID 화면 ${duplicateIdScreens}`);
+  console.error(`목표 도달 ${reached}/${n} | 미도달 직종 ${selected.filter(j=>!report.byJob[j].reached).join(',') || '없음'} | 연간 선택지 반복 ${repeats.visible.repeated}/${repeats.visible.cards} | 노후 연간 선택지 반복 ${repeats.visible60.repeated}/${repeats.visible60.cards} · ${repeats.visible60.pct ?? '-'}% | 휴식만 가능한 에피소드 ${onlyRestEpisode} | 중복 ID 화면 ${duplicateIdScreens}`);
 }
 if (isMainThread) await main();
 else parentPort.postMessage(workerData.map(simulateOne));

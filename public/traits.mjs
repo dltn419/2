@@ -565,7 +565,7 @@ const laterYears = [
     '최고 기록 옆에 평범한 날 적기', '한창 일할 때 적은 기록에서 가장 좋았던 날과 그 전날을 찾아 나란히 펼쳐요.',
     '평범한 날 옆에 작은 글자로 “아직 안 됨”이라고 썼어요. 한 장 뒤를 아는 지금은 그 말이 참 다르게 보여요.',
     { learning: 2.4, joy: 3.6 }, -4, 1),
-  invitation('maple', 'art', s => s.chose('reunion') && (s.experienced('art') || s.experienced('media')),
+  invitation('maple', 'art', s => s.daonHere && s.chose('reunion') && (s.experienced('art') || s.experienced('media')),
     '다온과 비밀 지도의 뒷면 채우기', '교정에서 만나 약속을 지켰던 다온이 지도를 또 가져왔어요. 이번에는 서로의 집까지 길을 그려요.',
     '처음 그린 별표는 손때에 거의 지워졌어요. 다온이 손톱으로 별 다섯 귀퉁이를 정확히 짚었어요.',
     { art: 2.4, joy: 3.2, bond: 1.5 }, -5, 8),
@@ -646,6 +646,7 @@ export function specialOpportunity(life, scene) {
     .filter(([, years]) => years > 0).map(([job]) => careerField(job))
     .filter(field => field !== currentJob && grade(traits.fields[field]) >= 2));
   const state = {
+    daonHere: path.people?.daon?.deceasedAt==null,
     age, job: currentJob, school: path.school, disposition: traits.disposition,
     guided: history.some(h => h.choiceId?.startsWith('guide-')),
     worked: (...keys) => keys.some(key => previousJobs.has(key)),

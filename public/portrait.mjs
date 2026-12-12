@@ -61,13 +61,24 @@ Object.assign(roles.fitnessTrainer, {color:'#485268'});
 Object.assign(roles.dentist, {outfit:'scrubs', color:'#5376a3'});
 roles.artTherapist = {...roles.studio, room:'clinic'};
 const art = (place, room, outfit = '', prop = '', color) => ({place, room, outfit, prop, color});
+const hobbyProps = {
+  원예:'sprout', 사진:'camera', '영상 제작':'camera', 그림:'palette', 노래:'mic',
+  독서:'book', 역사:'book', 글쓰기:'book', 외국어:'book', '게임 개발':'laptop', 축구:'ball',
+};
+function walkingProp(life,path) {
+  if (life.age >= 80 && (life.stats?.health ?? 0) < 50) return 'cane';
+  const hobby = Object.values(path.hobbies ?? {}).filter(h=>hobbyProps[h.name])
+    .sort((a,b)=>b.count-a.count)[0];
+  return hobbyProps[hobby?.name] ?? 'cup';
+}
 export function appearance(life, path) {
   const age = life.age;
   if (life.end) return art('추억의 정원', 'sunset');
   if (path.militaryTraining) return roles.militaryNco;
   if (path.service?.status === 'serving') return path.service.kind === 'community'
     ? art('마을 복무', 'city', 'cap', 'folder') : roles.militaryNco;
-  if (path.retired != null) return art('은퇴 후 산책길', 'sunset', 'knit', 'cane');
+  const walk = () => art(path.retired != null ? '은퇴 후 산책길' : '산책길', 'sunset', 'scarf', walkingProp(life,path));
+  if (path.retired != null) return walk();
   if (age < 3) return art('아기방', 'nursery', 'baby');
   if (age < 7) return art('우리 동네', 'park', 'overalls', 'bear');
   if (path.idolSchool && age < 19) return art('공연예술학교', 'stage', 'star', 'mic');
@@ -99,7 +110,7 @@ export function appearance(life, path) {
     id = CAREERS[id].promotionFrom;
     rank++;
   }
-  if (!roles[id]) return age >= 65 ? art('산책길', 'sunset', 'knit', 'cane') : art('우리 동네', 'city', 'hood');
+  if (!roles[id]) return age >= 65 ? walk() : art('우리 동네', 'city', 'hood');
   return { ...roles[id], rank, place: CAREERS[life.career].title, trade:id };
 }
 
@@ -166,9 +177,10 @@ export function portrait(index, sex, age=22, look={}, mini=false) {
     ${[26,54].map(x=>`<g transform="translate(${x} 51)">
       ${oval(x<40?-5:5,7,6,3,'#ef746985')}
       ${p('M-5 -9q4-3 9-1','none',hair,1.7)}
-      <g class="life-eyes">${oval(0,0,4.2,6,ink)}${oval(-1,-2,1.6,1.9,milk)}${oval(1,3,1.5,1,'#986449')}</g>
+      <g class="life-eyes">${age===0 ? p('M-5 0q5 5 10 0','none',ink,2.5) : oval(0,0,4.2,6,ink)+oval(-1,-2,1.6,1.9,milk)+oval(1,3,1.5,1,'#986449')}</g>
       ${glasses?oval(0,1,10,9,'#ffffff13',ink):''}
       ${age>65?p('M-4 12l6 1','none','#9d614a',1):''}</g>`).join('')}
+    ${age>=72?p('M14 37l-1 14m53-14 1 14','none','#f7eee0',3)+p('M30 64l-1 3m21-3 1 3','none','#ac7058',1.4):''}
     ${glasses?p('M36 51q4-3 8 0'):''}
     ${p('M35 62Q40 68 45 62','none','#773e38',2.2)}
     ${headwear(s,color)}`;
@@ -176,6 +188,9 @@ export function portrait(index, sex, age=22, look={}, mini=false) {
     ${mini?face:`
     <g transform="translate(0 ${top-75})"><g class="life-head">${backHair}</g></g>
     ${oval(40,133,34,5,'#312c4d38')}
+    ${age===0 ? p('M11 98Q40 74 69 98L63 120C57 140 23 140 17 120Z','#9cded8')+
+      p('M12 99Q33 113 60 122L68 99Z','#4ca6a5')+
+      p('M15 111L65 101L61 116L24 127Z',milk)+oval(40,113,5,5,gold,ink) : `
     <g transform="translate(0 132) scale(${.72+.28*scale} ${scale}) translate(${(1/(.72+.28*scale)-1)*40} -132)">
     ${p('M21 103H59L57 129H43L40 113L37 129H23Z','#38435c')}
     ${[19,42].map(x=>rect(x,123,19,10,ink,5)+rect(x,127,19,4,milk)).join('')}
@@ -184,6 +199,8 @@ export function portrait(index, sex, age=22, look={}, mini=false) {
     ${p('M21 103Q43 109 59 98V108H21ZM16 86L16 100L8 98ZM60 85L67 102L62 101Z','#31295326','none')}
     ${bib?p('M24 72L30 71V83H50V71L56 72L59 109H21Z',color)+rect(30,91,20,11,'#ffffff42'):''}
     ${suit?p('M26 71L40 98L54 71Z',milk)+p('M36 75H44L42 79L44 88L40 95L36 88L38 79Z',s==='school'?'#ad3841':'#437b96','none'):''}
+    ${s==='scrubs'?p('M27 72L40 86L53 72',milk)+rect(24,88,14,11,milk)+p('M31 90v7m-3-3h6','none','#d95654',2.5):''}
+    ${s==='scarf'?p('M26 77L21 101L32 104L37 79Z','#bb4746')+p('M17 72Q40 82 63 72L60 81Q40 91 20 81Z','#e96150')+p('M23 96l9 2m-8-7 9 2','none',gold):''}
     ${s==='doctor'?p('M24 74V88Q30 99 35 88V81M53 74L57 93','none','#344358',3)+oval(56,94,5,5,'#8cc4cf',ink):''}
     ${s==='hood'?p('M20 72Q40 94 60 72M35 82V95M45 82V91','none',milk,3):''}
     ${s==='pack'?p('M23 75L26 102M57 75L54 102','none',gold,6):''}
@@ -191,11 +208,11 @@ export function portrait(index, sex, age=22, look={}, mini=false) {
     ${s==='sport'?p('M27 74L40 83L53 74M36 90H44L39 102','none',milk,4):''}
     ${s==='star'||baby?p('M40 81L44 89L53 90L46 96L47 105L40 101L32 105L34 96L27 90L36 89Z',gold):''}
     ${s==='uniform'||s==='helmet'?rect(20,98,40,5,ink)+rect(36,98,8,5,gold)+rect(24,82,11,8,gold):''}
-    ${rank?Array.from({length:Math.min(4,rank)},(_,i)=>rect(47,81+4*i,10,3,gold)).join(''):''}
+    ${rank?oval(26,82,5,5,gold,ink)+oval(25,81,2,2,milk)+Array.from({length:Math.min(4,rank)},(_,i)=>rect(9+i,94-4*i,9,2,gold)).join(''):''}
     ${oval(11,104,6,7,skin,ink)}
     <g transform="translate(57 80) rotate(${prop==='cane'?0:10} 10 12)">${props[prop]||''}</g>
     ${oval(prop?61:69,104,6.5,6.5,skin,ink)}
-    </g>
+    </g>`}
     <g transform="translate(0 ${top-75})"><g class="life-head">${face}</g></g>`}
   </svg></pixel-art>`;
 }

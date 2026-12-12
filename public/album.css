@@ -1,0 +1,44 @@
+.story-thread,.book-link,.person-record,.album-stamps>div {
+  padding:12px;border:1px solid #b0c7ac;border-radius:8px;background:#f2f6e6;color:#214e45;
+}
+.story-thread {margin:12px 0;background:#fff4d9;border-color:#d0ae70}
+.story-thread h3,.book-link h3 {margin:6px 0;font-size:18px}
+.story-thread p {margin:6px 0 10px;line-height:1.6}
+.thread-caption,.thread-alternative {font-size:13px;font-weight:800;color:#815025}
+.thread-alternative {text-align:center;margin:12px 0}
+.book-link {margin-bottom:14px}
+.book-link .actions {display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+.people-list,.album-stamps {display:grid;gap:7px}
+.person-record {display:flex;align-items:center;gap:10px;font-size:14px}
+.person-record>svg {width:50px;flex:none;height:70px}
+.person-record.in-memory {filter:grayscale(.8)}
+.album-stamps b {margin-right:6px}
+.life-album {width:min(580px,96vw);max-width:96vw;background:#fcf6e4;border:2px solid #183843;color:#233f38;word-break:keep-all;overflow-wrap:anywhere;overscroll-behavior:contain;line-height:1.65}
+.life-album::backdrop {background:#071525ce}
+.life-album header,.life-album footer {display:flex;align-items:center;justify-content:space-between;gap:8px;color:#ffefc4;background:#183843;padding:12px;position:sticky;top:0;z-index:2}
+.life-album header b {margin-right:auto;font-size:14px}
+.life-album button {background:#f9da87;color:#153845;border:1px solid #ffe7ad;box-shadow:0 3px #b38250;padding:8px 12px;border-radius:5px;cursor:pointer;font-weight:800;white-space:nowrap;font-size:14px}
+.life-album button:last-child {background:#255162;color:#fff1ce;border-color:#819895;box-shadow:0 3px #0e2832}
+.life-album article,.life-album section {padding:20px;border-bottom:1px dashed #c6b992}
+.life-album h2 {font-size:clamp(22px,5vw,32px);line-height:1.4;margin:6px 0 16px}
+.life-album h3,.life-album figcaption {font-weight:850;margin:6px 0}
+.life-album p {margin:10px 0;font-size:16px}
+.life-album figure {margin:16px 0 26px}
+.life-album small {font-weight:700;color:#72633f}
+.book-facts {display:grid;grid-template-columns:1fr 1fr;gap:15px;font-size:13px;background:#f3ead0}
+.book-facts strong {display:block;font-size:17px}
+.life-album svg,.life-album input {display:block;width:100%;margin:10px 0;accent-color:#206f66}
+.life-album input {min-height:32px;padding:0}
+.life-album output {display:flex;gap:8px;flex-wrap:wrap;font-weight:bold;font-size:14px}
+.life-album output span:nth-child(2){color:#206859}
+.life-album output span:nth-child(3){color:#aa4430}
+.life-album output span:last-child{color:#454f95}
+.life-album.screening {color:#fff7de;background:#142b42;text-align:center}
+.screening article {border:0;padding:0;min-height:min(68dvh,535px)}
+.screening article div {animation:appear-page .65s ease-out}
+.screening small {color:#ffdc7b;display:block;margin:20px 0 0}
+.screening p,.screening h2 {padding:0 20px}
+.screening progress {width:85%;height:6px;accent-color:#ffc35b;margin:20px}
+@keyframes appear-page {from{opacity:0;transform:translateY(7px)}}
+@media(prefers-reduced-motion:reduce){.screening article div{animation:none}}
+.life-album .income-note {font-size:13px;color:#4a5d54;padding-block:12px}

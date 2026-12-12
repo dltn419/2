@@ -1,0 +1,23 @@
+.life-music {
+  display: flex; gap: 8px; align-items: center; width: min(100%,300px); min-width: 0;
+  color: var(--ink); font: 12px/1.4 var(--pixel); margin-block: 9px; text-align: left;
+}
+.life-music button {
+  flex: none; display: inline-flex; align-items: center; gap: 5px;
+  min-height: 36px; padding: 4px 8px; color: var(--pine);
+  background: #e1edc6; border: 2px solid currentColor; border-radius: 2px;
+  box-shadow: inset 0 -3px #c3d6a5; white-space: nowrap;
+}
+.life-music button[aria-pressed=false] {
+  color: #645c4c; background: #fff7de; box-shadow: inset 0 -3px #e3d8b8;
+}
+.life-music button:active { transform: translateY(1px); }
+.life-music svg { width: 15px; height: 15px; }
+.life-music output { min-width: 3.1em; text-align: right; }
+.life-music input[data-music-volume] {
+  display: block; flex: 1 1 80px; min-width: 0; width: 100%; min-height: 38px;
+  margin: 0; padding: 0; border: none; background: transparent; box-shadow: none;
+  accent-color: #246a52; cursor: pointer;
+}
+.home > .life-music { margin: 14px auto 8px; }
+.life-music + .chapter-road { margin-top: 8px; }

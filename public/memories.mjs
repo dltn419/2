@@ -82,8 +82,9 @@ const alone=[
 export function holiday(life) {
   const {age,path,history=[]}=life, i=holidays.indexOf(age);
   const [trip,end]=outings[i], [goal,result]=projects[i], [day,line]=free[i];
-  const spouse=path.married!==null, child=path.children.length ? i%path.children.length : -1;
-  const person=child>=0 && i%3!==0 && age-path.children[child]>=5 ? (age-path.children[child])+'살 '+(child?'둘째':'첫째') : spouse ? path.romance?.name??'배우자' : '오랜 친구 다온';
+  const friend=path.people?.daon?.deceasedAt==null ? '오랜 친구 다온' : '이웃 친구';
+  const spouse=path.married!==null && path.romance?.deceasedAt==null, child=path.children.length ? i%path.children.length : -1;
+  const person=child>=0 && i%3!==0 && age-path.children[child]>=5 ? (age-path.children[child])+'살 '+(child?'둘째':'첫째') : spouse ? path.romance?.name??'배우자' : friend;
   const last=history.findLast(h=>h.choiceId?.startsWith('time-project-'));
   const cards=[
     card('time-trip',trip,person+'에게 여행 계획을 보여 줘요.',{money:-5,joy:5},end,'sun'),
@@ -101,7 +102,7 @@ export function holiday(life) {
     }));
   const offer=shareId && !history.some(h=>h.page?.share===shareId || h.choiceId===shareId);
   if(offer) cards.unshift(card(shareId,last.title.replace(/ 만들기$/,'')+' 다시 꺼내기',last.decisionAge+'살에 만든 작품을 보여 줘요.',{bond:3,art:2},person+'의 질문에 그날의 작은 실수까지 떠올랐어요.'));
-  return {key:'time',deferred,shareId:offer?shareId:undefined,title:person+'의 빈 주말',detail:spouse?'가족 달력에 빈칸이 생겼어요. 어떻게 보낼까요?':'다온에게서 “이번 주말에 시간 돼?” 하고 연락이 왔어요.',choices:cards,fallback:'time-free'};
+  return {key:'time',deferred,shareId:offer?shareId:undefined,title:person+'의 빈 주말',detail:spouse?'가족 달력에 빈칸이 생겼어요. 어떻게 보낼까요?':person+'에게서 “이번 주말에 시간 돼?” 하고 연락이 왔어요.',choices:cards,fallback:'time-free'};
 }
 const gifts=[
   ['health',75,'마을 계주 마지막 주자','결승선 앞에서 뒤처진 친구에게 손을 내밀었어요.',{health:-3,bond:5,joy:4}],

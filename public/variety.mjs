@@ -44,10 +44,10 @@ export function eligible(c,life,ctx) {
   if(c.requires && !ctx.chosen.has(c.requires)) return false;
   if(c.schoolOnly && path.school==='outside') return false;
   if(c.employed && (!career || path.retired!==null)) return false;
-  if(c.family==='married' && path.married===null) return false;
+  if(c.family==='married' && (path.married===null || path.romance?.deceasedAt!=null)) return false;
   if(c.family==='child' && !path.children.length) return false;
   if(c.family==='single' && path.partner!==null) return false;
-  if(c.family==='dating' && (path.married!==null || path.partner===null)) return false;
+  if(c.family==='dating' && (path.married!==null || path.partner===null || path.romance?.deceasedAt!=null)) return false;
   return true;
 }
 

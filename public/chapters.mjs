@@ -516,7 +516,20 @@ export function chapterScene(life,seed){
     if(h.page?.episode || h.chapter) seen.add(h.page?.episode??h.chapter);
   }
   const job=jobProject(life,chosen);
-  const all=[...personalized(life,chosen),...seniorDeck];
+  // Deferred chapters bypass the normal eligibility check. Remove invitations
+  // from people who have died before looking up either kind of chapter.
+  const friendGone=life.path.people?.daon?.deceasedAt!=null;
+  const partnerGone=life.path.romance?.deceasedAt!=null;
+  const all=[...personalized(life,chosen),...seniorDeck].filter(e=>{
+    if(partnerGone && (e.id==='couple' || e.family==='married' || e.family==='dating')) return false;
+    if(friendGone && ['echo-desk','echo-first-desk','echo-reunion'].includes(e.id)) return false;
+    if(e.id==='echo-away-team' || e.id==='echo-kept-promise'){
+      const {children,married}=life.path;
+      if(children.some(born=>born<=43)) return true;
+      return married!=null && married<=43 ? !partnerGone : !friendGone;
+    }
+    return true;
+  });
   if(job) all.push({...job,choices:pair(job)});
   const candidates=[];
   for(const e of all){

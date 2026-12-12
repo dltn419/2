@@ -1,3 +1,8 @@
+import { householdIncome, ledger, spiritMenu, spiritStory, yearRecord } from './chronicle.mjs';
+import { finale, highlight } from './finale.mjs';
+import { relationshipScene, updateRelationships } from './relationships.mjs';
+import { turningScene } from './turning.mjs';
+import { seniorScene, legacyScene, inherit } from './late-life.mjs';
 import { activity } from './activities.mjs';
 import { economicOpportunity, priceChoice } from './economy.mjs';
 import { rememberTraits, specialOpportunity, traitBonus } from './traits.mjs';
@@ -9,18 +14,18 @@ import { everydayResult, momentText } from './results.mjs';
 import { addMemories } from './memories.mjs';
 import { adultScene, chapterScene, smallRole } from './chapters.mjs';
 import {
-  AVATARS, CAREERS, IDLE, LIFE_EVENTS, MAX_CAREER_INTERESTS, SPIRIT_SCENES, STAGES, STATS, STORIES,
-  isStartingCareer, pick, spiritChoices,
+  AVATARS, CAREERS, IDLE, LIFE_EVENTS, MAX_CAREER_INTERESTS, STAGES, STATS, STORIES,
+  isStartingCareer, pick,
 } from './content.mjs';
 import {
   SEXES, advancePath, annualScene, applyPath, bonusScene, careerInterestGoals, careerPay, careerStatMinimum, creditWorkYear,
-  assets, keepsake, familyDream, farewell, newPath, pathOf, restoreWorkYears, retirementAge, settleIdolCareer, updateLifePath, upgradeLifePath, yearlySources,
+  assets, keepsake, newPath, pathOf, restoreWorkYears, retirementAge, settleIdolCareer, updateLifePath, upgradeLifePath, yearlySources,
 } from './life.mjs';
 import { fallIll, illnessDeathRisk, settleHealth } from './health.mjs';
 import { workStory } from './work-stories.mjs';
 
 export const CAPACITY = 20;
-export const RULE_VERSION = 13;
+export const RULE_VERSION = 14;
 export const DEFAULTS = { years: 1, seconds: 0, maxAge: 100, pace: 'personal' };
 const EXTRA_SECONDS = 12;
 export const PASS = { id: 'pass', title: '이번에는 기다리기', detail: '잠시 쉬며 친구들의 이야기를 지켜봐요.', effect: {} };
@@ -69,7 +74,10 @@ function newLife(generation, sex, parent, seed = 0) {
   }
   const path = newPath(sex);
   path.romanceSeed = seed;
-  if (parent) path.legacy=keepsake(parent);
+  if (parent) {
+    path.legacy = keepsake(parent);
+    path.inheritance = inherit(parent);
+  }
   return { generation, age: 0, stats, career: null, path, history: [], end: null };
 }
 
@@ -187,6 +195,24 @@ function suggestPractice(player, choices, hobbies) {
   }
 }
 
+// Each story is an alternative way to spend the same year. Never displace
+// graduation, mandatory retirement, service, treatment, or any bonus decision.
+function storyThreads(life, entry) {
+  if (life.age < 7 || life.path.service?.status === 'serving' || life.path.militaryTraining ||
+      entry.choices.some(c=>c.id==='retire') || entry.key!=='year') return [];
+  const threads = [];
+  const add = (label, scene) => {
+    if (!scene?.choices.length) return;
+    const {title,detail,choices} = scene;
+    threads.push({ label,title,detail,choices });
+  };
+  if (life.career || life.path.firstJobAge != null) add('일의 전환점',turningScene(life));
+  add('곁에 있는 사람들',relationshipScene(life));
+  if (life.path.inheritance && threads.length<2) add('앞 세대의 선물',legacyScene(life));
+  if (life.age >= 60 && threads.length<2) add('지나온 날들',seniorScene(life));
+  return threads;
+}
+
 function choicesFor(room, player) {
   const { mode, life } = player;
   if (player.afterlifeDone) return { key: 'year', waiting: true, title: '선택을 마쳤어요', detail: '다음 해에 이야기가 이어져요.', choices: [] };
@@ -199,11 +225,11 @@ function choicesFor(room, player) {
       ] };
   }
   if (mode === 'spirit') {
-    const choices = spiritChoices(life, player.visits);
+    const choices = spiritMenu(life, player.visits);
     return {
       key: 'year',
       title: '다시 걷는 마을',
-      detail: choices.length ? '기억이 남은 곳에 한 번씩 들러요.' : '가고 싶던 곳에 모두 들렀어요. 친구들의 이야기를 지켜봐요.',
+      detail: choices.length>1 ? '남겨진 이야기를 만나고, 언제든 다음 세대로 이어 갈 수 있어요.' : '모든 곳에 들렀어요. 기록을 간직하고 다음 세대로 이어 갈 수 있어요.',
       choices,
     };
   }
@@ -230,7 +256,7 @@ function choicesFor(room, player) {
   const committed = extra ? 0 : Math.min(0, roundMoney((base.money ?? 0) -
     (yearly.find(s=>s.id==='retirement-saving')?.effect.money ?? 0)));
   const evaluate = (raw) => {
-    const adjusted = raw.talent || raw.economic || raw.id.startsWith('support-') ? raw :
+    const adjusted = raw.thread || raw.talent || raw.economic || raw.id.startsWith('support-') ? raw :
       traitBonus(life, activity(life,priceChoice(life,raw)));
     const option = { ...adjusted, effect:pacedEffect(life, adjusted.effect) };
     const need = Object.fromEntries(Object.entries(option.need ?? {}).map(([stat, minimum]) =>
@@ -268,6 +294,16 @@ function choicesFor(room, player) {
       if(i>=0) choices.push(...hobbyMenu.splice(i,1));
     }
   }
+  const threads = [];
+  if (!extra) {
+    for (const thread of storyThreads(life,entry)) {
+      const index = threads.length;
+      const cards = thread.choices.map(c => evaluate({...c, once:true, opportunity:true, thread:thread.label, threadIndex:index}));
+      if (cards.every(c=>c.locked)) continue;
+      choices.push(...cards);
+      threads.push({title:thread.title,detail:thread.detail,label:thread.label});
+    }
+  }
   const deferred=pending.map(item=>({...item,choices:item.choices.map(evaluate)}));
   if (entry.key === 'career' || entry.key === 'promotion') {
     const [keep, ...jobs] = choices;
@@ -279,7 +315,7 @@ function choicesFor(room, player) {
   }
   const workInfo = work && { title: work.title, detail: work.detail, startedAt: work.startedAt };
   return {
-    ...entry, hobbyMenu, deferred, ...(workInfo && { work: workInfo }), bonus: Boolean(extra), base, yearly, healthWarning: !extra && illnessDeathRisk(life) > 0,
+    ...entry, threads, hobbyMenu, deferred, ...(workInfo && { work: workInfo }), bonus: Boolean(extra), base, yearly, healthWarning: !extra && illnessDeathRisk(life) > 0,
     canReturnToEducation: canReturnToEducation(player, entry, turnFor(room, player)?.to), choices,
   };
 }
@@ -351,6 +387,8 @@ function recordChoice(player, year, option, age, changes, text, type, raise) {
     line: option.narration ?? option.detail, changes, text, type,
   };
   result.choiceId = option.id;
+  const income = option.income ?? householdIncome(player.life,option);
+  if (income) result.income = income;
   if (option.notice) {
     result.notice = option.notice;
     result.text = [text, option.notice].filter(Boolean).join(' ');
@@ -369,6 +407,10 @@ function recordChoice(player, year, option, age, changes, text, type, raise) {
     result.mark = option.mark;
     if (record) result.achievement = record;
   }
+  result.career = player.life.career;
+  if (option.thread) result.thread = option.thread;
+  if (type==='life') result.snapshot = yearRecord(player.life, option.salary);
+  if (highlight(player.life, result)) result.highlight = true;
   player.life.history.push(result);
   player.latest = result;
 }
@@ -387,7 +429,7 @@ function addBonus(player, year, entry, option) {
   const notice = [rememberTraits(life,option,true),updateState(life,option,true)].filter(Boolean).join(' ');
   const changes = applyEffects(life, option.effect);
   const affectionBefore = pathOf(life).romance?.affection;
-  const text = applyDecision(life, life.age, option);
+  const text = [applyDecision(life, life.age, option),updateRelationships(life,option,true)].filter(Boolean).join(' ');
   const affectionAfter = pathOf(life).romance?.affection;
   if (affectionAfter !== undefined && affectionAfter !== affectionBefore) {
     changes.affection = affectionAfter - (affectionBefore ?? 0);
@@ -412,6 +454,7 @@ function changeLife(room, player, year, option, entry) {
   const event = !option.action && age >= 7 && chance % 7 === 0 ? LIFE_EVENTS[moment] : null;
   if(event) (option.page??={}).moment=moment;
   const sources = entry.yearly;
+  option.income = householdIncome(life,option,sources,event);
   option.notice = [rememberTraits(life,option),updateState(life,option,false,sources)].filter(Boolean).join(' ');
   const salary = sources.find(({ id }) => id === `job-${life.career}`)?.effect.money ?? 0;
   const savings = sources.find(({ id }) => id === 'retirement-saving');
@@ -443,6 +486,9 @@ function changeLife(room, player, year, option, entry) {
   const affectionBefore = pathOf(life).romance?.affection;
   pursue(life,option);
   const decision = applyDecision(life, age, option);
+  const news = updateRelationships(life,option,false);
+  if (news) option.notice = [option.notice,news].filter(Boolean).join(' ');
+  option.salary = salary;
   const affectionAfter = pathOf(life).romance?.affection;
   if (affectionAfter !== undefined && affectionAfter !== affectionBefore) {
     changes.affection = affectionAfter - (affectionBefore ?? 0);
@@ -457,7 +503,7 @@ function changeLife(room, player, year, option, entry) {
   const memories = [decision, after, event && momentText(event,moment,life), advancePath(life), disbandNote];
   if (diedFromIllness || oldAgeEnding(life.age, room.settings.maxAge, hash(`${randomKey}:ending`) % 100)) {
     const ending = diedFromIllness ? '큰 병으로 삶을 마쳤어요.' : '삶의 마지막 장을 덮었어요.';
-    const note = `${life.age}살에 ${ending} ${farewell(life,option)}`;
+    const note = `${life.age}살에 ${ending}`;
     life.end = { year, reason: diedFromIllness ? 'illness' : 'age', note };
     player.mode = 'fork';
     memories.push(note);
@@ -470,11 +516,16 @@ function changeLife(room, player, year, option, entry) {
     life.path.savingsReview = { at: life.age, from: salary, to: nextSalary };
   }
   recordChoice(player, year, option, age, changes, memories.filter(Boolean).join(' '), 'life', raise);
+  if (life.end) {
+    life.end.ledger = ledger(life);
+    life.end.story = finale(life);
+  }
 }
 
 function branch(player, year, option) {
   const { life } = player;
   if (option.successor) {
+    if (player.visits.length) life.end.visits = player.visits;
     player.archives.push(life);
     player.life = newLife(life.generation + 1, option.successor, life,
       hash(`${player.id}:${life.generation + 1}:${year}`));
@@ -497,9 +548,7 @@ function branch(player, year, option) {
 }
 
 function visit(room, player, turn, option) {
-  const scenes = SPIRIT_SCENES[option.id];
-  const text = option.id === 'family-dream' ? familyDream(player.life)
-    : scenes && scenes[hash(`${room.seed}:${player.id}:${turn.number}`) % scenes.length];
+  const text = spiritStory(player.life, option.id);
   if (!text) return;
   const entry = {
     id: option.id, year: turn.to, age: player.life.age, title: option.title,
@@ -671,7 +720,7 @@ export function selectChoice(room, playerId, { round, scene, choice }, now) {
   }
   if (personal) {
     if (player.mode === 'alive') changeLife(room, player, turn.to, option, entry);
-    else if (player.mode === 'fork') branch(player, turn.to, option);
+    else if (player.mode === 'fork' || option.successor) branch(player, turn.to, option);
     else visit(room, player, turn, option);
     player.year = turn.to;
     player.bonuses = [];
@@ -679,7 +728,7 @@ export function selectChoice(room, playerId, { round, scene, choice }, now) {
   }
   if (player.choice === choice) return false;
   if (choice !== PASS.id && player.mode !== 'alive') {
-    if (player.mode === 'fork') branch(player, turn.to, option);
+    if (player.mode === 'fork' || option.successor) branch(player, turn.to, option);
     else visit(room, player, turn, option);
     player.afterlifeDone = true;
   }
@@ -766,8 +815,8 @@ function summary(player) {
 }
 
 function visibleRecord(entry) {
-  if (!entry?.page) return entry;
-  const { page, ...record } = entry;
+  if (!entry?.page && !entry?.snapshot) return entry;
+  const { page, snapshot, ...record } = entry;
   return record;
 }
 

@@ -960,6 +960,7 @@ function studying(life, path) {
 }
 
 function relationships(life) {
+  if (life.path?.romance?.deceasedAt != null) return null;
   const age = life.age;
   const path = pathOf(life);
   if (path.partner === null && path.married === null && [24, 27, 30, 35, 41, 52].includes(age)) {
@@ -1514,7 +1515,7 @@ export function bonusScene(life, done) {
   if (INVESTMENT_AGES.includes(age) && !done.includes('investment')) {
     return { ...investmentOffer(life), key: 'investment', fallback: 'rest' };
   }
-  if (holidays.includes(age) && path.partner !== null && path.married === null && !done.includes('dating')) {
+  if (holidays.includes(age) && path.romance?.deceasedAt == null && path.partner !== null && path.married === null && !done.includes('dating')) {
     return { ...variedDate(life, dateActivities(life), holidays.indexOf(age)), key: 'dating', fallback: 'date-alone' };
   }
   const license = degreesOf(path).findLast(({ kind, age: graduatedAt }) =>
@@ -1537,7 +1538,7 @@ export function bonusScene(life, done) {
       if (offer) return { ...offer, key: 'promotion', fallback: 'rest' };
     }
   }
-  if (holidays.includes(age) && (path.partner === null || path.married !== null) && !done.includes('time')) return holiday(life);
+  if (holidays.includes(age) && (path.partner === null || path.married !== null || path.romance?.deceasedAt != null) && !done.includes('time')) return holiday(life);
   return null;
 }
 
@@ -1599,7 +1600,7 @@ export function annualScene(life) {
 export function applyPath(life, age, choice) {
   const path = life.path ??= newPath();
   if (choice.habit) path.habit = { kind: choice.habit, until: age + 1 + HABITS[choice.habit].years };
-  if (choice.affection && path.romance) {
+  if (choice.affection && path.romance && path.romance.deceasedAt == null) {
     path.romance.affection = Math.max(0, Math.min(100, (path.romance.affection ?? 55) + choice.affection));
   }
   const action = choice.action;
@@ -1913,7 +1914,7 @@ export function yearlySources(life) {
     sources.push({ id: 'home-maintenance', label: '오래된 집 관리비', term: '55세부터',
       effect: { money: age >= 75 ? -0.7 : -0.4 } });
   }
-  if (path.married !== null) {
+  if (path.married !== null && path.romance?.deceasedAt == null) {
     const contribution = spouseContribution(life);
     if (contribution) sources.push({ id: 'spouse-income', label: `${path.romance?.name ?? '배우자'}의 가계 소득`,
       effect: { money: contribution } });

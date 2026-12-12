@@ -1,3 +1,11 @@
+import { openAlbum } from './album.mjs';
+import { memoryView } from './keepsakes.mjs';
+import { setupMusic, syncMusic, musicControls } from './music.mjs';
+let activeMode='normal';
+function albumMode(mode) {
+  activeMode=mode;
+  syncMusic(state,mode);
+}
 import './pixels.mjs';
 import { release } from './release.mjs';
 import { MAX_CAREER_INTERESTS } from './content.mjs';
@@ -232,6 +240,7 @@ function accept(next, expected = session) {
   const played = document.activeElement?.dataset.action === 'choose';
   clockOffset = next.serverNow - Date.now();
   state = next;
+  syncMusic(state,activeMode);
   offline = false;
   render();
   highlightStats(beforeLife, next.me?.life);
@@ -245,7 +254,12 @@ function accept(next, expected = session) {
     }
     if (played) story?.querySelector('h2')?.focus({ preventScroll: true });
   }
-  if (newMemory) modal(memory.title, `<p class="memory-text">${h(memory.text)}</p>
+  if (beforeLife && !beforeLife.end && next.me?.life.end?.story && beforeLife.generation===next.me.life.generation) {
+    openAlbum(next.me.life,next.me.avatar,next.me.name,!matchMedia('(prefers-reduced-motion: reduce)').matches,albumMode);
+  }
+  if (newMemory) modal(memory.title, `${memoryView(next.me.life,{avatar:next.me.avatar,age:next.me.age,
+    kind:memory.type==='child'?'newborn':memory.id==='workplace'?'work':memory.id==='family-dream'?'family':memory.id==='funeral'?'farewell':memory.id==='hobby-place'?'home':'spirit',
+    title:memory.title,career:next.me.career ?? next.me.life.end?.ledger?.longest?.[0]})}<p class="memory-text">${h(memory.text)}</p>
     <button type="button" class="button primary full" data-action="close">이야기 닫기</button>`, 'memory-dialog');
 }
 
@@ -268,6 +282,8 @@ function activate(nextSession, nextState) {
 function home() {
   session = null;
   state = null;
+  document.querySelector('.life-album')?.close();
+  albumMode('normal');
   practice = null;
   offline = false;
   lastDeadlinePoll = null;
@@ -387,7 +403,7 @@ function resetRoomConfirmation() {
 }
 
 function gameMenu(page) {
-  modal(state && state.phase !== 'lobby' ? '게임 메뉴' : '게임 안내', gameMenuView(page, state?.me?.life, state?.me?.interests), 'game-menu-dialog');
+  modal(state && state.phase !== 'lobby' ? '게임 메뉴' : '게임 안내', gameMenuView(page, state?.me?.life, state?.me?.interests)+musicControls(), 'game-menu-dialog');
   dialog.scrollTop = 0;
   dialog.querySelector('.menu-tabs [aria-pressed="true"]')?.focus({ preventScroll: true });
 }
@@ -519,7 +535,7 @@ function practiceChoice(id) {
   for (const friend of practice.players.slice(1)) {
     while (practice.turn.number === round && !friend.choice) {
       const { scene } = stateFor(practice, friend.id, now).me;
-      const options = scene.choices.filter((option) => !option.locked);
+      const options = scene.choices.filter((option) => !option.locked && option.id !== 'successor');
       const score = (option) => (option.effect[friend.id] ?? 0) +
         (option.recurring?.starts.reduce((total, effect) => total + (effect.effect[friend.id] ?? 0), 0) ?? 0) * 2;
       const best = options.sort((left, right) => score(right) - score(left))[0];
@@ -539,6 +555,12 @@ document.addEventListener('click', (event) => {
   if (!target || target.disabled) return;
   const { action, id, index } = target.dataset;
   switch (action) {
+    case 'album':
+    case 'cinema': {
+      const owner=index===undefined ? state.me : profile;
+      openAlbum(index===undefined ? owner.life : owner.lives[Number(index)],owner.avatar,owner.name,action==='cinema',albumMode);
+      break;
+    }
     case 'home': home(); break;
     case 'help': gameMenu(id); break;
     case 'goals': showGoals(); break;
@@ -705,7 +727,9 @@ dialog.addEventListener('click', (event) => {
 dialog.addEventListener('close', () => { saveInterests = null; });
 document.addEventListener('visibilitychange', () => void poll());
 
+setupMusic();
 render();
+syncMusic(null);
 const saved = read(sessionStorage, storedSession);
 if (saved && (!invitedCode || invitedCode === saved.code)) void run(() => recover(saved));
 else if (invitedCode) document.querySelector('#join').scrollIntoView();
