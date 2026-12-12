@@ -1,4 +1,5 @@
-import { AVATARS, STATS } from './content.mjs';
+import { portrait } from './portrait.mjs';
+import { STATS } from './content.mjs';
 
 const PATHS = {
   sprout: 'M7 8h2v6H7zM2 2h3v1h2v2h1v4H5V8H3V6H2zm10 0h2v4h-1v2h-2v1H8V5h1V3h3zM5 13h6v2H5z',
@@ -34,18 +35,8 @@ export function icon(name, className = '') {
 }
 
 export function avatar(index, mode = 'alive', sex = null) {
-  const item = AVATARS[index] ?? AVATARS[0];
   if (mode === 'spirit') return `<span class="avatar avatar-ghost">${icon('ghost')}</span>`;
-  const longerHair = sex === 'female';
-  const hair = longerHair ? 'M5 1h6v1h2v2h1v8h-3v-2H5v3H2V5h1V3h2z' : 'M5 1h6v1h2v2h1v5h-2v1H4V9H2V5h1V3h2z';
-  return `<span class="avatar"><svg viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges">
-    <path fill="${item.hair}" d="${hair}"/>
-    <path fill="${item.skin}" d="M5 4h7v2h1v3h-1v2H4V9H3V7h2z"/>
-    ${longerHair ? `<path fill="${item.hair}" d="M4 4h2v2H5v5H3V7h1zm6 0h3v1h1v5h-2V6h-2z"/><path fill="#f5d98a" d="M11 3h2v1h-2z"/>` : ''}
-    <path fill="#523e35" d="M6 6h1v2H6zm4 0h1v2h-1z"/>
-    <path fill="${item.shirt}" d="M5 11h6v1h2v3H3v-3h2z"/>
-    <path fill="#fff3d6" d="M7 11h2v2H7z"/>
-  </svg></span>`;
+  return `<span class="avatar">${portrait(index, sex, 22, {}, true)}</span>`;
 }
 
 export const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({

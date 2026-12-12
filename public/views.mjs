@@ -1,3 +1,4 @@
+import { appearance, landscape, portrait } from './portrait.mjs';
 import { AVATARS, CAREER_CREDENTIALS, CAREER_GROUPS, CAREER_PROMOTIONS, CAREERS, MAX_CAREER_INTERESTS, STAGES, STATS, isStartingCareer } from './content.mjs';
 import { CAPACITY, MODES, PASS, RANKS, stageAt } from './game.mjs';
 import { SEXES, careerGoals, careerGrowth, careerInterestGoals, careerPay, careerStatMinimum, lifeBadges, pathNotes, pathOf,
@@ -278,20 +279,23 @@ function lifeStage(life, stage) {
   return stage.label;
 }
 
-function villageCast(me, showFamily = true) {
+function villageCast(me, look) {
+  const figure = (index, sex, age, style) => !look || me.mode === 'spirit'
+    ? avatar(index, style ? me.mode : 'alive', sex)
+    : `<span class="avatar">${portrait(index, sex, age, style)}</span>`;
   const path = pathOf(me.life);
   const member = (label, image, role) =>
     `<span class="village-person ${role}">${image}<span class="village-person-label">${h(label)}</span></span>`;
-  const family = [member('나', avatar(me.avatar, me.mode, path.sex), 'village-self')];
+  const family = [member('나', figure(me.avatar, path.sex, me.age, look), 'village-self')];
   const spouse = path.sex === 'female' ? 'male' : 'female';
-  if (showFamily && path.married !== null) family.push(member(path.romance?.name ?? '배우자',
-    avatar((me.avatar + 3) % AVATARS.length, 'alive', spouse), 'village-spouse'));
-  for (const [index, born] of (showFamily ? path.children : []).entries()) {
+  if (path.married !== null) family.push(member(path.romance?.name ?? '배우자',
+    figure((me.avatar + 3) % AVATARS.length, spouse, me.age), 'village-spouse'));
+  for (const [index, born] of path.children.entries()) {
     const age = Math.max(0, me.age - born);
     const label = `${index === 0 ? '첫째' : '둘째'} · ${age}살`;
     const role = age < 7 ? 'village-young' : age < 19 ? 'village-child' : 'village-grown';
     const sex = (born + index + me.avatar) % 2 ? 'female' : 'male';
-    family.push(member(label, avatar((me.avatar + 1 + 3 * index) % AVATARS.length, 'alive', sex), role));
+    family.push(member(label, figure((me.avatar + 1 + 3 * index) % AVATARS.length, sex, age), role));
   }
   return `<div class="village-cast" role="group" aria-label="${family.length > 1 ? '마을의 나와 가족' : '마을의 내 캐릭터'}">${family.join('')}</div>`;
 }
@@ -328,12 +332,12 @@ function playerScene(me, workplace) {
   const path = pathOf(life);
   const badges = lifeBadges(life).filter((label) => label !== SEXES[path.sex]);
   if (path.romance) badges.push(`${path.married !== null ? '배우자' : '연인'} ${path.romance.name}`);
-  return `<section class="room-hero play-portrait${workplace ? ` ${workplace.art}` : ''}${me.mode === 'spirit' ? ' spirit-hero' : ''}">
-    <div class="room-hero-art">
-      ${workplace ? `<img src="/art/${workplace.art}.webp" alt="" width="384" height="216">` :
-        '<img src="/art/village.svg" alt="" width="384" height="218">'}
-      ${workplace ? `<span class="scene-place">${h(workplace.place)}</span>` : ''}
-      ${villageCast(me, !workplace)}
+  const look = appearance(life, path);
+  return `<section class="room-hero play-portrait${me.mode === 'spirit' ? ' spirit-hero' : ''}">
+    <div class="room-hero-art" data-room="${look.room}">
+      ${landscape(look)}
+      <span class="scene-place">${h(look.place)}</span>
+      ${villageCast(me, look)}
       ${badge ? `<span class="scene-medal" aria-label="${h(workplace.title)} ${badge}" title="${h(workplace.title)}">${icon(workplace.record ? 'trophy' : workplace.mark)}</span>` : ''}
     </div>
     <div class="play-identity">

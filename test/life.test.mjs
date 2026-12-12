@@ -1,3 +1,4 @@
+import { appearance, portrait, landscape } from '../public/portrait.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CAREERS, STORIES } from '../public/content.mjs';
@@ -229,12 +230,14 @@ test('쉬기는 체력을, 걷기는 행복을 더 많이 얻는다', () => {
   assert.ok(walk.effect.joy > rest.effect.joy);
 });
 
-test('플레이 화면은 성별이 다른 도트 캐릭터와 마을, 선택지, 능력치를 보여 준다', () => {
+test('플레이 화면은 성별과 나이에 맞는 캐릭터와 마을, 선택지, 능력치를 보여 준다', () => {
   const room = classroom({ 학생: 'female' });
   const html = roomView({ role: 'player' }, stateFor(room, '학생'), { pane: 'play', rank: 'age' });
   const female = avatar(0, 'alive', 'female');
   assert.notEqual(female, avatar(0, 'alive', 'male'));
-  assert.ok(html.includes(female));
+  const baby = appearance({ age: 0 }, {});
+  assert.ok(html.includes(portrait(0, 'female', 0, baby)));
+  assert.notEqual(portrait(0, 'female', 0, baby), portrait(0, 'male', 0, baby));
   for (const region of ['play-sidebar', 'story-panel', 'village-cast', 'stat-grid', 'choice-grid']) assert.ok(html.includes(region));
 });
 
@@ -697,4 +700,22 @@ test('순위는 이전 세대 최고 기록과 동점 순서를 유지한다', (
   assert.deepEqual(ranking(), [['먼저', 40, 2, 1], ['다음', 40, 1, 1], ['마지막', 30, 1, 3]]);
   first.life.stats.money = 39;
   assert.deepEqual(ranking()[0], ['먼저', 40, 1, 1]);
+});
+
+test('진학과 취업, 은퇴에 맞게 장면이 바뀌고 모든 직업에 그림이 있다', () => {
+  const look = (age, path, career) => appearance({age, career}, path);
+  assert.equal(look(13, {idolSchool:true}).room, 'stage');
+  assert.equal(look(16, {school:'general'}).room, 'classroom');
+  assert.equal(look(16, {school:'science'}).room, 'lab');
+  assert.equal(look(16, {school:'outside'}).room, 'city');
+  assert.equal(look(20, {program:{kind:'university'}}).room, 'campus');
+  assert.equal(look(20, {program:{kind:'university'}, service:{status:'serving'}}).room, 'camp');
+  assert.equal(look(32, {}, 'doctor').outfit, 'doctor');
+  assert.equal(look(65, {retired:64}, 'doctor').room, 'sunset');
+  for (const [career, job] of Object.entries(CAREERS)) {
+    const visual = look(35, {}, career);
+    assert.equal(visual.place, job.title);
+    assert.ok(visual.outfit);
+    assert.doesNotMatch(landscape(visual) + portrait(2, 'male', 35, visual), /NaN|undefined/);
+  }
 });
