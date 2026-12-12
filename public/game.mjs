@@ -1,6 +1,8 @@
-import { everydayResult } from './results.mjs';
+import { observation } from './variety.mjs';
+import { pursue } from './hobbies.mjs';
+import { everydayResult, momentText } from './results.mjs';
 import { addMemories } from './memories.mjs';
-import { adultScene, chapterScene } from './chapters.mjs';
+import { adultScene, chapterScene, smallRole } from './chapters.mjs';
 import {
   AVATARS, CAREERS, IDLE, LIFE_EVENTS, MAX_CAREER_INTERESTS, SPIRIT_SCENES, STAGES, STATS, STORIES,
   isStartingCareer, pick, spiritChoices,
@@ -168,12 +170,16 @@ function choicesFor(room, player) {
 
   const extra = bonusScene(life, player.bonuses);
   const entry = extra ?? addMemories(life, { key: 'year', ...(annualScene(life) ?? everydayScene(room, life)) });
-  const work = !extra && life.age < retirementAge(life.career) ? workStory(life) : null;
+  const proposal = !extra && life.age < retirementAge(life.career) ? workStory(life) : null;
+  const missed=proposal && life.history.find(h=>h.page?.work===proposal.title);
+  const work = missed ? null : proposal;
+  const pending=[...(entry.deferred??[])];
+  if(missed) pending.unshift({...proposal,age:missed.decisionAge});
   const yearly = yearlySources(life);
   const base = sumEffects(...yearly.map((source) => source.effect));
   let before = extra ? yearly : null;
   const options = work ? [...work.choices, ...entry.choices] : entry.choices;
-  let choices = options.map((option) => {
+  const evaluate = (option) => {
     const need = Object.fromEntries(Object.entries(option.need ?? {}).map(([stat, minimum]) =>
       [stat, careerStatMinimum(life, option.strictNeed ? null : option.career, stat, minimum)]));
     for (const [stat, delta] of Object.entries(option.effect)) {
@@ -194,7 +200,20 @@ function choicesFor(room, player) {
     if (!changesYearly) return card;
     before ??= projectedSources(life, null, false);
     return { ...card, recurring: choiceSources(life, option, Boolean(extra), before) };
-  });
+  };
+  let choices = options.map(evaluate);
+  const hobbyMenu=(entry.hobbyMenu??[]).map(evaluate);
+  // A player on their last coin must have a visible alternative to resting.
+  if(entry.episode && !choices.some(c=>!c.locked && c.id!=='rest')){
+    const local=smallRole(entry.episode);
+    if(local) choices.push(evaluate(local));
+    else {
+      const seen=new Set(life.history.flatMap(h=>h.page?.offers??[]));
+      const i=hobbyMenu.findIndex(c=>!c.locked && !seen.has(c.id));
+      if(i>=0) choices.push(...hobbyMenu.splice(i,1));
+    }
+  }
+  const deferred=pending.map(item=>({...item,choices:item.choices.map(evaluate)}));
   if (entry.key === 'career' || entry.key === 'promotion') {
     const [keep, ...jobs] = choices;
     jobs.sort((left, right) =>
@@ -205,7 +224,7 @@ function choicesFor(room, player) {
   }
   const workInfo = work && { title: work.title, detail: work.detail, startedAt: work.startedAt };
   return {
-    ...entry, ...(workInfo && { work: workInfo }), bonus: Boolean(extra), base, yearly, healthWarning: !extra && illnessDeathRisk(life) > 0,
+    ...entry, hobbyMenu, deferred, ...(workInfo && { work: workInfo }), bonus: Boolean(extra), base, yearly, healthWarning: !extra && illnessDeathRisk(life) > 0,
     canReturnToEducation: canReturnToEducation(player, entry, turnFor(room, player)?.to), choices,
   };
 }
@@ -227,7 +246,9 @@ function findChoice(entry, choice) {
     const next = entry.choices.find((option) => option.id === 'successor');
     return next && { ...next, successor: sex };
   }
-  return entry.choices.find((option) => option.id === choice && choice !== 'successor');
+  return entry.choices.find((option) => option.id === choice && choice !== 'successor')
+    ?? entry.hobbyMenu?.find(c=>c.id===choice)
+    ?? entry.deferred?.flatMap(e=>e.choices).find(c=>c.id===choice);
 }
 
 function everydayScene(room, life) {
@@ -276,13 +297,13 @@ function recordChoice(player, year, option, age, changes, text, type, raise) {
     line: option.narration ?? option.detail, changes, text, type,
   };
   result.choiceId = option.id;
+  if (option.hobby) result.hobby=option.hobby.name;
+  if (option.page) result.page=option.page;
   if (option.duty) result.duty=option.duty;
   if (option.offeredGift) result.offeredGift=option.offeredGift;
   if (option.achievement) result.achievement=option.achievement;
-  if (option.chapter) {
-    result.chapter = option.chapter;
-    if (option.continuation) result.continuation = true;
-  }
+  if (option.chapter && option.id!=='rest') result.chapter = option.chapter;
+  if (option.continuation) result.continuation = true;
   if (raise) result.raise = raise;
   if (option.action?.kind === 'work-story') {
     const { career, record } = option.action.value;
@@ -313,7 +334,7 @@ function addBonus(player, year, entry, option) {
     changes.affection = affectionAfter - (affectionBefore ?? 0);
   }
   player.bonuses.push(entry.key);
-  recordChoice(player, year, option, life.age, changes, text, 'bonus');
+  recordChoice(player, year, {...option,page:observation(entry,option)}, life.age, changes, text, 'bonus');
 }
 
 function oldAgeEnding(age, maxAge, roll) {
@@ -321,12 +342,16 @@ function oldAgeEnding(age, maxAge, roll) {
   return age >= maxAge || (age >= start && roll < 3 + (age - start) * 2);
 }
 
-function changeLife(room, player, year, option, after) {
+function changeLife(room, player, year, option, entry) {
+  const after=entry.after;
+  option={...option,page:observation(entry,option)};
   const { life } = player;
   const age = life.age;
   const randomKey = `${room.seed}:${player.id}:${life.generation}:${age}`;
   const chance = hash(`${randomKey}:event`);
-  const event = !option.action && age >= 7 && chance % 7 === 0 ? LIFE_EVENTS[(chance >>> 8) % LIFE_EVENTS.length] : null;
+  const moment=(chance >>> 8) % LIFE_EVENTS.length;
+  const event = !option.action && age >= 7 && chance % 7 === 0 ? LIFE_EVENTS[moment] : null;
+  if(event) (option.page??={}).moment=moment;
   const sources = yearlySources(life);
   const salary = sources.find(({ id }) => id === `job-${life.career}`)?.effect.money ?? 0;
   const savings = sources.find(({ id }) => id === 'retirement-saving');
@@ -352,6 +377,7 @@ function changeLife(room, player, year, option, after) {
   // 연습생은 수입이 없어도 실제로 연습한 연수가 누적되어야 데뷔 심사가 열립니다.
   if (salary || (life.career === 'idol' && life.path.service?.status !== 'serving')) creditWorkYear(life);
   const affectionBefore = pathOf(life).romance?.affection;
+  pursue(life,option);
   const decision = applyDecision(life, age, option);
   const affectionAfter = pathOf(life).romance?.affection;
   if (affectionAfter !== undefined && affectionAfter !== affectionBefore) {
@@ -361,7 +387,9 @@ function changeLife(room, player, year, option, after) {
   settleHealth(life);
   life.age += 1;
   const disbandNote = settleIdolCareer(life, hash(`${randomKey}:idol-group-renewal`) % 100);
-  const memories = [decision, after, event?.text, advancePath(life), disbandNote];
+  const grant=life.path.grants?.find(g=>g.at===age);
+  const notice=grant && (grant.won?grant.name+' 활동 지원금 6코인을 받았어요.':grant.name+' 지원금 심사에서 아쉽게 떨어졌어요.');
+  const memories = [decision, notice, after, event && momentText(event,moment,life), advancePath(life), disbandNote];
   if (diedFromIllness || oldAgeEnding(life.age, room.settings.maxAge, hash(`${randomKey}:ending`) % 100)) {
     const ending = diedFromIllness ? '큰 병으로 삶을 마쳤어요.' : '삶의 마지막 장을 덮었어요.';
     const note = `${life.age}살에 ${ending} ${farewell(life,option)}`;
@@ -453,7 +481,7 @@ function closeTurn(room, now) {
     }
     const selected = findChoice(entry, player.choice);
     const option = selected?.locked ? null : selected;
-    if (player.mode === 'alive') changeLife(room, player, turn.to, option ?? IDLE, entry.after);
+    if (player.mode === 'alive') changeLife(room, player, turn.to, option ?? IDLE, entry);
     else if (option && player.mode === 'fork') branch(player, turn.to, option);
     else if (option) visit(room, player, turn, option);
     else if (player.choice === PASS.id) {
@@ -563,7 +591,7 @@ export function selectChoice(room, playerId, { round, scene, choice }, now) {
     return true;
   }
   if (personal) {
-    if (player.mode === 'alive') changeLife(room, player, turn.to, option, entry.after);
+    if (player.mode === 'alive') changeLife(room, player, turn.to, option, entry);
     else if (player.mode === 'fork') branch(player, turn.to, option);
     else visit(room, player, turn, option);
     player.year = turn.to;
@@ -658,10 +686,16 @@ function summary(player) {
   };
 }
 
+function visibleRecord(entry) {
+  if (!entry?.page) return entry;
+  const { page, ...record } = entry;
+  return record;
+}
+
 function lifeView(life, history = life.history) {
   const { age, generation, career, stats, end } = life;
-  const { healthBurden, ...path } = pathOf(life);
-  return { age, generation, career, stats: { ...stats }, end, history, path };
+  const { healthBurden, grants, ...path } = pathOf(life);
+  return { age, generation, career, stats: { ...stats }, end, history: history.map(visibleRecord), path };
 }
 
 function rankings(players, summaries) {
@@ -698,7 +732,7 @@ export function stateFor(room, playerId, now = Date.now()) {
     me: player ? {
       ...summaries[index], life: lifeView(player.life, player.life.history.slice(-8)),
       interests: player.interests ?? [],
-      choice: player.choice, latest: player.latest, visits: player.visits.slice(-8),
+      choice: player.choice, latest: visibleRecord(player.latest), visits: player.visits.slice(-8),
       scene: room.phase === 'play' ? choicesFor(room, player) : null,
     } : null,
   };
@@ -718,6 +752,13 @@ function outcome(option,life) {
     80:'서두르지 않으니 평소에 안 들리던 새소리가 들렸어요.',82:'서랍 깊숙한 곳에 나만의 기록을 넣어 두었어요.',
     88:'익숙한 물건들을 손 닿는 자리에 두었어요.',93:'눈을 감자 그날의 웃음소리까지 들렸어요.',
   })[life.age] ?? '한숨 돌리고 나니 내일 하고 싶은 일이 떠올랐어요.';
+  const later={
+    'age-health':{52:'달력에 나를 돌보기 위한 약속을 먼저 적었어요.',62:'운동 교실에서 매주 만나는 친구가 생겼어요.',72:'보폭을 조금 줄이니 멀리까지 걸을 수 있었어요.',80:'다음 방문 날짜를 현관 달력에 동그라미 쳤어요.',88:'집에서 평소 지내는 모습을 보여 주고 불편한 점을 설명했어요.'},
+    'age-comfort':{52:'자주 쓰는 물건을 옮기니 아침 준비가 한결 짧아졌어요.',62:'창가에 기다리던 나만의 작업대가 생겼어요.',72:'밤에 일어날 때 새 손잡이가 든든했어요.',80:'물이 묻어도 예전처럼 발이 미끄러지지 않았어요.',88:'발이 바닥에 닿으니 혼자 일어서기가 편해졌어요.'},
+    'memory-note':{82:'다 지나갔다고 생각한 일인데 목소리가 잠시 떨렸어요.',93:'네 칸으로 모자라 마지막 장면은 여백까지 그렸어요.'},
+    'memory-share':{70:'공책을 함께 읽다가 서로의 어린 시절 꿈을 맞혀 봤어요.',82:'기록관의 연표에 내가 살던 날이 한 줄 들어갔어요.',93:'나도 그 나이에 했던 질문이라 대답하기 전에 웃음이 났어요.'},
+  };
+  if(later[id]?.[life.age])return later[id][life.age];
   return ({
     'age-health':'내 몸에 맞는 속도를 찾으니 다음 날이 한결 가벼웠어요.',
     'age-comfort':'자주 쓰던 곳을 바꾸니 하루에 몇 번씩 하던 불편한 동작이 줄었어요.',

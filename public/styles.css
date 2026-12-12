@@ -886,3 +886,17 @@ pixel-art>img+img { visibility: hidden; }
 @media(max-width:375px) {
   .play-navigation .tabs>button .pixel-icon { display:none; }
 }
+
+.story-link { display: block; color: var(--pine); font-size: 11px; margin-bottom: 3px; }
+.rest-action { margin-top: 10px; }
+.rest-action .choice { width: 100%; min-height: 0; gap: 3px; background: #f0f6e7; border-color: #c7d9bc; }
+.rest-action .choice strong { font-size: 15px; }
+.rest-action .choice-detail { font-size: 13px; }
+.rest-action .choice-bottom { padding-top: 0; }
+.personal-list > summary { border-left: 4px solid var(--accent-people); line-height: 1.6; }
+.personal-list[data-choice-section="pending"] > summary { border-left-color: var(--accent-learning); }
+.personal-list .choice-section summary { overflow-wrap: anywhere; }
+@media (min-width: 600px) {
+  .rest-action .choice { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; }
+  .rest-action .choice-bottom { grid-column: 2; grid-row: 1 / span 2; margin-block: auto; }
+}

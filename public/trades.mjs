@@ -75,10 +75,10 @@ export function tradeStory(id, job) {
     story[route] = {label:idea,title:idea+' · 2년 뒤',detail:line+' 이제 다른 곳에서도 해 보고 싶대요.',choices:[
       {id:id+'-share-'+route,title:idea+' 공개하기',detail:'새로 시작하는 사람에게 직접 알려 줘요.',mark:'link',
         effect:solo?{learning:3,bond:6,health:-2}:{bond:5,joy:4,money:-2},record:idea+' · 나눔',
-        line:'처음 배운 후배가 다음 모임을 직접 맡겠다고 했어요.'},
-      {id:id+'-finish-'+route,title:solo?'내 방식으로 한 번 더 다듬기':'팀의 성과로 발표하기',detail:solo?'부족했던 부분을 고쳐 완성해요.':'참여한 동료의 이름을 빠짐없이 올려요.',mark:'spark',
+        line:'‘'+idea+'’ 방식에 관심을 보인 후배가 다음 모임을 맡겠다고 했어요.'},
+      {id:id+'-finish-'+route,title:idea+(solo?' 개선하기':' 함께 발표하기'),detail:solo?'부족했던 부분을 고쳐 완성해요.':'참여한 동료의 이름을 빠짐없이 올려요.',mark:'spark',
         effect:solo?{money:4,learning:4,health:-2}:{art:5,bond:3,joy:3},record:idea+' · '+(solo?'개선':'공동 발표'),
-        line:solo?'두 번째 시도 끝에 정식으로 채택되어 사례비를 받았어요.':'발표를 마치자 동료들이 내 옆으로 올라와 함께 인사했어요.'},
+        line:solo?'두 번째 시도 끝에 ‘'+idea+'’ 계획이 채택돼 사례비를 받았어요.':'‘'+idea+'’ 발표를 마치자 동료들이 내 옆으로 올라와 함께 인사했어요.'},
     ]};
   }
   return story;

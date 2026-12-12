@@ -137,9 +137,8 @@ export function workStoryStatus(life) {
   const { art, place, mark } = WORKPLACES[career];
   const progress = path.workStories?.[career];
   const title = progress?.record ?? WORKPLACES[career][progress?.route]?.label;
-  const readyAt = progress?.readyAt;
-  // 놓친 기회는 3년마다 다시 열립니다.
-  const offerAt = readyAt === undefined ? undefined : readyAt + 3 * Math.max(0, Math.ceil((life.age - readyAt) / 3));
+  // 처음 제안한 뒤에는 미뤄 둔 이야기에서만 다시 열 수 있습니다.
+  const offerAt = progress?.readyAt;
   return { career, art, place, ...progress, mark: progress?.mark ?? mark, title, offerAt };
 }
 
@@ -148,10 +147,9 @@ export function workStory(life) {
   if (!status || status.record) return null;
   const { career, route, at, offerAt } = status;
   const years = life.path.workYears?.[life.career] ?? 0;
-  const offered = route ? life.age === offerAt : years % 3 === 1;
-  if (!offered) return null;
+  const offered = route ? life.age >= offerAt : years % 3 === 1;
   const chapter = WORKPLACES[career][route ?? 'start'];
-  if (!chapter) return null;
+  if (!chapter || (!offered && !life.history?.some(h=>h.page?.work===chapter.title))) return null;
   const { title, detail } = chapter;
   return {
     title, detail, startedAt: at,

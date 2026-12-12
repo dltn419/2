@@ -160,7 +160,7 @@ export function gameMenuView(page, life) {
     ${button('help', '직업 안내', 'settings', 'quiet', `data-id="jobs" aria-pressed="${jobs}"`)}
   </nav>
   ${jobs ? jobGuide(life) : `<ul class="help-list">
-    <li><b>한 해씩 성장</b><p>일상 선택으로 한 살 자라요. 여가·진학·치료·저축은 같은 나이에 추가로 선택해요.</p></li>
+    <li><b>한 해씩 성장</b><p>일상 선택으로 한 살 자라요. 여가·진학·치료·저축은 나이가 그대로예요. 8살부터 취미를 키우고, 넘긴 제안은 ‘미뤄 둔 이야기’에서 다시 골라요.</p></li>
     <li><b>직업과 승진</b><p>꿈과 전공에 맞는 일을 찾고 경력·능력치를 쌓아 승급해요. 예술·운동·자영업 분야는 승급할 때 연봉이 크게 올라요. 체력 70 · 배움 65 · 자금 90 · 행복 75 · 예술 55 · 관계 65 중 하나를 달성하면 특별한 기회가 열려요.</p></li>
     <li><b>돈과 건강</b><p>‘올해 변화’에서 수입과 생활비를 확인해요. 체력이 낮으면 병에 걸릴 위험이 커져요.</p></li>
     <li><b>노후 준비</b><p>적금은 소수 이자까지 모아 연 4% 복리로 계산해요. 중년과 노년에는 2년 만기 국채·펀드·주식에 투자할 수 있어요.</p></li>
@@ -526,7 +526,7 @@ function choiceCard(option, me, bonus) {
   return `<button type="button" class="choice${picked ? ' picked' : ''}${locked ? ' locked' : ''}" data-action="${option.id === 'successor' ? 'successor' : 'choose'}" data-id="${option.id}" data-focus="choice-${option.id}"
     aria-pressed="${picked}" ${locked ? 'disabled' : ''}>
     <span class="choice-top"><span class="tile-icon ${tone}">${icon(option.mark)}</span>
-      <strong>${h(option.title)}</strong>
+      <strong>${option.continuation ? '<small class="story-link">이어지는 이야기</small>' : ''}${h(option.title)}</strong>
       <span class="choice-tag" aria-hidden="true">${icon(locked ? 'lock' : picked ? 'check' : option.opportunity ? 'spark' : 'arrow')}</span></span>
     <span class="choice-detail">${h(option.detail)}</span>
     ${effect ? `<span class="choice-bottom">${option.recurring ? '<span class="effect-once">한 번</span>' : ''}${effect}</span>` : ''}
@@ -565,11 +565,37 @@ function careerCategoryList(key, title, options, me, bonus) {
   </details>`;
 }
 
+function extraChoices(scene, me, rest) {
+  const hobbies = scene.hobbyMenu ?? [];
+  const pending = scene.deferred ?? [];
+  const continuing = hobbies.filter(c => c.continuation);
+  const groups = ['음악', '미술과 사진', '운동과 야외 활동', '독서와 탐구', '생활과 여행', '창작과 놀이'];
+  return `${rest ? `<div class="rest-action">${choiceCard(rest, me, false)}</div>` : ''}
+    ${hobbies.length ? `<details class="choice-section personal-list" data-choice-section="hobbies">
+      <summary data-focus="section-hobbies">취미 고르기 <span>${continuing.length ? '이어갈 취미 '+continuing.length+'개' : '새로 시작하기'}</span></summary>
+      <p class="field-note">취미를 고르면 한 해가 지나고, 몇 년 뒤 다음 활동이 열려요.</p>
+      <div class="career-category-grid">
+        ${choiceSection('hobby-resume', '하던 취미 이어가기', continuing, me, false)}
+        ${groups.map((title,i) => choiceSection('hobby-group-'+i, title,
+          hobbies.filter(c => !c.continuation && Math.floor(c.hobby.index/4) === i), me, false)).join('')}
+      </div>${choiceBack('hobbies','취미',true)}
+    </details>` : ''}
+    ${pending.length ? `<details class="choice-section personal-list" data-choice-section="pending">
+      <summary data-focus="section-pending">미뤄 둔 이야기 <span>${pending.length}개</span></summary>
+      <p class="field-note">${scene.bonus ? '지난번에 만든 작품을 함께 봐요.' : '지금도 할 수 있는 일들이에요. 하나를 고르면 올해의 선택이 돼요.'}</p>
+      <div class="career-category-grid">
+        ${[...pending].sort((a,b)=>b.age-a.age).map((item,i) =>
+          choiceSection('pending-'+i, item.age+'살 · '+item.title, item.choices, me, scene.bonus, item.detail)).join('')}
+      </div>${choiceBack('pending','미뤄 둔 이야기',true)}
+    </details>` : ''}`;
+}
+
 export function choiceFeedbackView(state) {
   const me = state?.me;
   if (!me) return '';
   const pending = me.choice && !me.scene?.waiting &&
-    (me.choice === PASS.id ? PASS : me.scene?.choices.find(({ id }) => id === me.choice));
+    (me.choice === PASS.id ? PASS : [...(me.scene?.choices ?? []), ...(me.scene?.hobbyMenu ?? []),
+      ...(me.scene?.deferred ?? []).flatMap(item=>item.choices)].find(({ id }) => id === me.choice));
   const result = me.latest;
   if (!pending && !result) return '';
 
@@ -659,7 +685,8 @@ function playerView(session, state) {
       (!careerScene || (!item.locked && item.careerGroup !== 'advancement' &&
         (!currentJob || item.id === 'rest'))));
     const workChoices = scene.work ? choices.filter(({ action }) => action?.kind === 'work-story') : [];
-    const dailyChoices = scene.work ? choices.filter(({ action }) => action?.kind !== 'work-story') : choices;
+    const rest = scene.pauseId != null && choices.find(c=>c.id==='rest');
+    const dailyChoices = choices.filter(c=>c!==rest && c.action?.kind!=='work-story');
     const choiceLabel = scene.bonus ? '추가 선택 · 나이 그대로' : scene.work ? '일터 이야기 · 1년' : me.mode === 'alive' ? '한 해 선택' : '';
     const hint = scene.waiting || me.choice ? waiting : '';
     const canPass = !personal && me.mode !== 'alive' && !scene.waiting;
@@ -674,6 +701,7 @@ function playerView(session, state) {
       ${scene.work ? `<div class="choice-grid work-choices">${workChoices.map((item) => choiceCard(item, me, false)).join('')}</div>
         ${choiceSection('daily', scene.title, dailyChoices, me, false, scene.detail)}` :
         `<div class="choice-grid">${dailyChoices.map((item) => choiceCard(item, me, scene.bonus)).join('')}</div>`}
+      ${extraChoices(scene, me, rest && {...rest, title:'휴식 · '+rest.title})}
       ${advancing.length ? `<section class="career-advancements">
         <div class="section-heading"><h3>${scene.key === 'promotion' ? '승진 지원' : '승진·전직 기회'}</h3></div>
         <div class="choice-grid">${advancing.map((item) => choiceCard(item, me, scene.bonus)).join('')}</div>
@@ -796,6 +824,7 @@ export function profileView(profile, index) {
   const wealth=assets(life);
   const visits = index === profile.lives.length - 1 ? profile.visits : [];
   const entries = [...life.history, ...visits].reverse().sort((left, right) => right.year - left.year);
+  const hobbies=Object.values(pathOf(life).hobbies??{});
   const awards=life.history.filter(h=>h.achievement && !h.workplace);
   const achievements = Object.values(pathOf(life).workStories ?? {}).filter(({ record }) => record);
   return `
@@ -807,6 +836,8 @@ export function profileView(profile, index) {
     <p class="field-note">총자산 ${wealth.total}코인 · 현금 ${wealth.cash} · 집/보증금 ${wealth.house} · 투자 원금 ${wealth.invested} · 저축/남은 연금 ${wealth.saved}</p>
     ${relationshipDetails(life)}
     ${retirementDetails(life)}
+    ${hobbies.length ? `<h3>내가 이어 온 취미</h3><div class="life-chips">${hobbies.map(item =>
+      `<span>${h(item.name)} · ${item.start}살 시작 · ${item.count}/8단계 · ${h(item.title)}</span>`).join('')}</div>` : ''}
     ${awards.length ? '<h3>내가 이룬 도전</h3><div class="life-chips">'+awards.map(a=>'<span>'+a.decisionAge+'살 · '+h(a.achievement)+'</span>').join('')+'</div>' : ''}
     ${achievements.length ? `<h3>일터에서 해낸 일</h3><ul class="work-records">${achievements.map(({ record, at }) =>
       `<li>${icon('trophy')} <strong>${h(record)}</strong><span>${at}살</span></li>`).join('')}</ul>` : ''}

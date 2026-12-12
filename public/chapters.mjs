@@ -1,3 +1,7 @@
+import { seniorEvents } from './senior-events.mjs';
+import { adultEvents } from './adult-events.mjs';
+import { invitations, pauses } from './weekends.mjs';
+import { eligible, context, ranked, signature, theme } from './variety.mjs';
 import { CAREERS, OPPORTUNITIES, STORIES, pick } from './content.mjs';
 
 // Reuse existing rewards, costs and habit rules. Each option has its own story ID.
@@ -204,21 +208,49 @@ const adult = [
   ['repair','손잡이가 빠진 서랍','오래 쓰던 책상을 버릴지 고민이에요.',
     ['relearn','목공 배우기','직접 서랍을 고칠 만큼 배워 봐요.'],['letter','책상에 남은 낙서 베끼기','지우기 전에 추억을 공책에 남겨요.']],
 ];
-export function adultScene(life, seed, stage, originalScene) {
-  const deck = STORIES[stage];
-  const seen = new Map(life.history.filter(h=>h.chapter).map(h=>[h.chapter,h.decisionAge]));
-  const pool = [...deck.map(s=>['classic-'+s.choices[0].id]), ...(stage ? adult : young)];
-  const recent = seen.get('classic-'+originalScene.choices[0].id);
-  const fresh = pool.filter(([id])=>!seen.has(id));
-  const [id,title,detail,a,b] = recent == null ? ['classic-'+originalScene.choices[0].id] :
-    fresh.length ? fresh[(seed+life.age)%fresh.length] : pool.sort(([x],[y])=>seen.get(x)-seen.get(y))[0];
-  const old = deck.find(s=>'classic-'+s.choices[0].id === id);
-  const cards = old ? old.choices.slice(0,2) : [makeCard(id+'-a',a),makeCard(id+'-b',b)];
-  const [pause,note] = quiet[(seed+life.age)%quiet.length];
-  cards.push(pick('rest',pause,note,'leaf',rewards.rest.effect,{narration:pauseLines[(life.age+seed)%quiet.length]}));
-  return {title:old?.title ?? title, detail:old?.detail ?? detail, choices:cards.map(c=>({...c,chapter:id}))};
+export function adultScene(life,seed,stage,originalScene){
+  const ctx=context(life);
+  const seen=new Set(life.history.map(h=>h.page?.episode??h.chapter));
+  const classic='classic-'+originalScene.choices[0].id;
+  const {pauseId,rest}=recovery(life,seed);
+  if(!seen.has(classic)){
+    return {...originalScene,episode:classic,pauseId,choices:[
+      ...originalScene.choices.slice(0,2).map(c=>({...c,chapter:classic})),rest]};
+  }
+  const pool=(stage?adult:young).filter(([id])=>!seen.has(id));
+  if(pool.length && life.age%3===0){
+    const [id,title,detail,a,b]=pool[(seed+life.age)%pool.length];
+    return {title,detail,episode:id,pauseId,choices:[
+      {...makeCard(id+'-a',a),chapter:id},{...makeCard(id+'-b',b),chapter:id},rest]};
+  }
+  const [first,second]=dailyStories(life,ctx,seed,2);
+  const id='day-'+first.id;
+  const remembered=first.requires && ctx.chosen.get(first.requires);
+  return {title:first.detail,detail:remembered ? '‘'+remembered.title+'’에서 이어지는 이야기예요.' : '올해 무엇에 시간을 쓸까요?',episode:id,pauseId,
+    choices:[{...first,detail:remembered?'그때 시작한 일을 이어 가요.':'이 일에 시간을 써요.',chapter:id},{...second,chapter:id},rest]};
+}
+const adultById=new Map(adultEvents.map(c=>[c.id,c]));
+export function recentInvitations(life,ctx){
+  const pending=[];
+  const check={...ctx,exposed:new Set()};
+  for (const h of life.history){
+    if(life.age-h.decisionAge>3)continue;
+    const choices=(h.page?.offers??[]).map(id=>adultById.get(id)).filter(c=>c && eligible(c,life,check));
+    if(choices.length)pending.push({age:h.decisionAge,title:'일상의 초대',detail:'올해도 참여할 수 있어요.',choices});
+  }
+  return pending;
 }
 
+export function dailyStories(life,ctx,seed,count=1){
+  const pool=adultEvents.filter(c=>eligible(c,life,ctx));
+  const order=ranked(life,ctx,pool,seed);
+  const follow=order.find(c=>c.requires);
+  if(follow)order.unshift(...order.splice(order.indexOf(follow),1));
+  const other=order.findIndex(c=>theme(c)!==theme(order[0]));
+  if(other>1)order.splice(1,0,...order.splice(other,1));
+  return order.slice(0,count).map(c=>({...c,once:true,continuation:!!c.requires,
+    detail:(c.requires?ctx.chosen.get(c.requires).decisionAge+'살의 선택 이후, ':'')+c.detail}));
+}
 // A project has two routes. The actual decision, not just seeing the invitation,
 // determines which invitation or problem comes back later.
 const projects = {
@@ -363,61 +395,158 @@ const outcomes = {
 };
 const pauseLines=['눈을 뜨니 비가 그치고 처마 끝에서 물방울이 떨어졌어요.','마지막 곡이 끝난 뒤에도 한동안 가만히 있었어요.','발끝까지 따뜻해져서 금세 잠이 왔어요.','식탁에 햇살이 닿을 때까지 느긋하게 앉아 있었어요.','밤까지 이불에 햇볕 냄새가 남았어요.','차가 식는 줄도 모르고 사연에 귀를 기울였어요.','토끼처럼 보이던 구름이 어느새 길게 풀렸어요.','팔이 어제보다 조금 더 멀리 뻗어졌어요.','결말을 다 아는데도 같은 대목에서 웃었어요.','시계를 보지 않고 보낸 오후가 유난히 길었어요.','둥지 안에서 작은 부리 세 개가 올라왔어요.','김이 서린 창문에 손가락으로 웃는 얼굴을 그렸어요.'];
 const offerLines=['방명록 첫 줄에 뜻밖의 이름이 있었어요.','학생이 처음 만든 작품 사진을 보내 왔어요.','내 실수 이야기를 듣던 손님의 표정이 한결 편해졌어요.','어릴 적 별명이 식탁 위를 오갔어요.','우편함에서 내 그림에 답한 그림을 발견했어요.','새 책장 앞에 작은 독서 모임이 생겼어요.','질문이 끊이지 않아 강연장이 닫힐 때까지 이야기했어요.','빈 도시락에 들꽃 한 송이를 담아 돌아왔어요.'];
+// Keep rewards tied to the decision even when its wording changes.
+const adjustments={
+  'dawn-b':{art:7}, 'bike-b':{art:7}, 'library-b':{art:7}, 'stars-a':{art:7}, 'street-a':{art:7}, 'lake-a':{art:7}, 'dog-b':{art:7}, 'postcard-b':{art:7}, 'game-a':{art:7}, 'flag-b':{art:7}, 'puzzle-a':{art:7}, 'child-b':{art:7}, 'flat-b':{art:7}, 'photo-booth-a':{art:7}, 'pavilion-b':{art:7}, 'dinner-b':{art:7}, 'booth-b':{art:7}, 'cinema-a':{art:7},
+  'sprouts-a':{bond:7}, 'sprouts-b':{bond:7}, 'lake-b':{bond:7}, 'postcard-a':{bond:7}, 'kite-a':{bond:7}, 'snow-b':{bond:7}, 'boat-b':{bond:7}, 'photo-booth-b':{bond:7}, 'roommate-a':{bond:7}, 'weekend-b':{bond:7}, 'race-a':{bond:7},
+  'harvest-b':{money:4}, 'bike-a':{money:4}, 'press-b':{money:4}, 'recipe-b':{money:4}, 'ocean-a':{money:4}, 'fruit-a':{money:4}, 'flat-a':{money:4}, 'booth-a':{money:4},
+  'wind-a':{art:8},
+  'wind-b':{bond:6}, 'stars-b':{bond:6}, 'song-b':{bond:6}, 'dinner-a':{bond:6},
+  'mask-a':{money:-2}, 'pottery-b':{money:-2}, 'clay-a':{money:-2}, 'choir-b':{money:-2}, 'clock-a':{money:-2}, 'study-a':{money:-2},
+  'clay-b':{art:2},
+  'ocean-b':{health:-2}, 'drum-b':{health:-2}, 'flag-a':{health:-2}, 'playground-a':{health:-2},
+  'pupil-b':{bond:5}, 'plant-b':{bond:5},
+  'chip-museum-b':{bond:2}, 'club-a':{bond:2},
+  'plant-a':{art:9}, 'race-b':{art:9},
+};
 function makeCard(id, [reward,title,detail]) {
-  const {effect,mark,habit} = rewards[reward];
+  const {effect,mark,habit}=rewards[reward];
   const key=id.slice(0,-2), side=id.endsWith('-a')?0:1;
-  const narration=outcomes[key]?.[side] ?? (key.startsWith('project-') ?
-    ['함께한 후배가 다음에는 자신이 앞장서겠다고 했어요.','기록을 펼치니 잊었던 동료들의 이름까지 떠올랐어요.'][side] : undefined);
-  const impact={...effect};
-  if(outcomes[key]){
-    if(/팔기|주문받기|가게 열기|도우미로 일하기|가판대/.test(title)) impact.money=4;
-    if(/수업 받기|수업 듣기|등록하기|주문하기|순회공연|출품하기/.test(title)) impact.money=-2;
-    if(/경기 참가|연습하기|행진단|무대에 서기|청소|떠나기/.test(title)) impact.health=-2;
-    if(/함께|이웃|친구|나눠|만나|나누기/.test(title)) impact.bond=(impact.bond??0)+2;
-    if(/그리기|디자인|음악회|발명|꾸미기|영화|만들기/.test(title)) impact.art=(impact.art??0)+2;
+  const closing=key.startsWith('project-') && key.endsWith('-return');
+  const narration=outcomes[key]?.[side] ?? (closing ?
+    ['다음 모임에선 후배가 먼저 내 자리를 마련해 주었어요.','끝나고도 마을 회관 불이 한참 더 켜져 있었어요.'][side] :
+    ['함께한 후배가 다음에는 자신이 앞장서겠다고 했어요.','기록을 펼치니 잊었던 동료들의 이름까지 떠올랐어요.'][side]);
+  const impact={...effect,...adjustments[id]};
+  if(closing) {
+    if(side===0) impact.bond=(impact.bond??0)+1;
+    else impact.joy=(impact.joy??0)+1;
   }
   return pick(id,title,detail,mark,impact,{narration,...(habit?{habit}:{})});
 }
 
-export function chapterScene(life, seed) {
-  const {age,history} = life;
-  const chosen = new Map(), seen = new Map();
-  for (const item of history) {
-    // Only the age-70 notebook event is an actual letter to one's younger self.
-    if (item.choiceId && (item.choiceId !== 'memory-note' || item.decisionAge === 70)) {
-      chosen.set(item.choiceId,item);
-    }
-    if (item.chapter) seen.set(item.chapter,item.decisionAge);
-  }
-  const job = jobProject(life,chosen);
-  const ready = event => event && !seen.has(event.id) && (!event.source || age-event.source.decisionAge >= 2);
-  const next = events.filter(e=>e.requires.length && !seen.has(e.id)).map(e=>({
-    ...e, source:e.requires.map(id=>chosen.get(id)).filter(Boolean).sort((a,b)=>b.decisionAge-a.decisionAge)[0]
-  })).filter(e=>e.source && ready(e)).sort((a,b)=>b.source.decisionAge-a.source.decisionAge);
-  const previous = history.findLast(h=>h.chapter);
-  const consecutive = previous?.decisionAge === age-1 && previous.continuation;
-  let entry;
-  if (ready(job)) entry = job;
-  else if (!consecutive && next.length) entry = next[0];
-  if (!entry) {
-    const pool = [...events.filter(e=>!e.requires.length), ...original];
-    const fresh = pool.filter(e=>!seen.has(e.id));
-    entry = fresh.length ? fresh[(seed+age*17)%fresh.length] :
-      pool.sort((a,b)=>seen.get(a.id)-seen.get(b.id))[0];
-  }
-  const {id,source} = entry;
-  const cards = entry.choices?.slice(0,2).map(c=>({...c,narration:c.narration??memories[c.id]})) ?? [makeCard(id+'-a',entry.a),makeCard(id+'-b',entry.b)];
-  const [title,detail] = quiet[(age+seed)%quiet.length];
-  cards.push(pick('rest',title,detail,'leaf',rewards.rest.effect,{narration:pauseLines[(age+seed)%quiet.length]}));
-  const [offer,label,note] = options[(age+seed)%options.length];
-  cards.push({...offers[offer],title:label,detail:note,narration:offerLines[(age+seed)%options.length],opportunity:true});
-  return {
-    title:entry.title,
-    detail:(source ? source.decisionAge+'살에 고른 ‘'+source.title+'’에서 이어져요. ' : '')+entry.detail,
-    choices:cards.map(c=>({...c,chapter:id,continuation:Boolean(source)})),
-  };
+// Returning stories only follow decisions, never mere exposure.
+const recalls=[
+ ['desk','지도에 남은 별표','다온이 낡은 지도를 복사해 보냈어요.','별표 자리에 기념 나무 심기','후배들에게 보물찾기 열어 주기','어린 나무 아래에 둘의 이름을 적었어요.','아이들이 우리보다 별표를 빨리 찾았어요.'],
+ ['class-talk','그날의 녹음테이프','옛 선생님이 발표를 녹음해 두셨대요.','어린 목소리와 번갈아 읽기','동창과 발표회 다시 열기','나도 모르게 어린 날의 말투로 읽었어요.','앞줄에 앉은 친구가 내 첫 대사를 기억했어요.'],
+ ['first-class','처음 앉았던 자리','처음 살펴본 그 교실에 새 책상이 들어와요.','낡은 책상에 작별 편지 쓰기','신입생 책상에 꽃 놓기','서랍 속 작은 연필 하나를 찾아냈어요.','교실에 도착한 아이들이 환호했어요.'],
+ ['first-desk','짝꿍 다온의 주소','다온이 초등학교 때 내 이름을 쓴 종이를 아직 가지고 있대요.','그때의 필체 따라 쓰기','첫 만남 이야기를 녹음하기','어릴 적 쓴 이름 위로 내 글씨가 포개졌어요.','누가 먼저 말을 걸었는지 한참 다퉜어요.'],
+ ['child-note','다시 열린 아이의 가방','아이가 오래전에 넣어 준 내 쪽지를 발견했대요.','빈 뒷면에 오늘 날짜 적기','지금 받고 싶은 쪽지 부탁하기','나란히 적힌 두 날짜 사이에 긴 세월이 있었어요.','이번엔 내 외투 주머니에서 종이가 나왔어요.'],
+ ['reunion','나무가 있던 자리','다온과 만나던 나무가 공사로 옮겨 간대요.','새 자리를 지도에 표시하기','다온과 함께 이사 지켜보기','지도 한쪽에 세 번째 약속이 생겼어요.','나무가 다시 뿌리를 내릴 때까지 번갈아 들렀어요.'],
+ ['away-team','출장지에서 온 기차표','예전 출장지의 팀이 모임에 초대했어요.','첫 출장 가방 다시 챙기기','그날 못 만난 사람과 동행하기','주머니에 옛 명함이 그대로 있었어요.','미처 들려주지 못한 그날의 일을 이야기했어요.'],
+ ['kept-promise','약속을 지킨 날의 사진','그때 찍은 사진이 달력 속에서 떨어졌어요.','사진 속 날짜에 다시 만나기','그날의 기억을 편지로 주고받기','이번엔 두 사람 다 일찍 나왔어요.','편지 끝에 꼭 같은 말이 적혀 있었어요.'],
+ ['gift-art','첫 전시의 방명록','첫 개인전에서 그림을 보던 사람이 연락해 왔어요.','관람객과 둘이 전시 열기','그림에 남긴 메모 낭독하기','같은 풍경을 두 사람이 다르게 그렸어요.','기억에서 사라진 작품이 말 한 줄로 돌아왔어요.'],
+ ['gift-money','첫 장학생의 초대','장학회에서 도운 학생이 취업 소식을 전해 왔어요.','졸업식 꽃다발 준비하기','장학생에게 다음 선발 부탁하기','꽃다발보다 먼저 내 손을 잡았어요.','도움을 받던 사람이 이제 면접관이 됐어요.'],
+ ['gift-learning','해설을 듣던 아이','과학관 해설을 듣던 아이가 연구원이 되었어요.','연구실 견학 신청하기','함께 새 전시 기획하기','이번엔 내가 뒷줄에서 손을 들었어요.','아이들의 질문만 모아 전시 한 칸을 채웠어요.'],
+ ['gift-health','마지막 주자의 운동화','계주에서 잡아 줬던 친구가 운동화를 가져왔어요.','둘이 결승선 다시 통과하기','다음 주자에게 편지 전하기','기록을 재는 사람 없이도 서로 박수를 쳤어요.','다음 주자가 편지를 운동화 끈에 묶었어요.'],
+ ['gift-bond','다시 문을 연 가게','단골들과 지켜 낸 가게에서 기념일을 준비해요.','하루 점원으로 돌아가기','단골 손님들 이름 새기기','익숙한 주문이 먼저 입에서 나왔어요.','출입문에 이름이 빼곡해졌어요.'],
+ ['gift-joy','영화 속 웃음의 주인공','그때 찍은 영화의 출연자들이 다시 모였어요.','같은 자리에서 속편 찍기','촬영 실수 모아 상영하기','늘어난 주름만큼 이야기도 늘었어요.','본편보다 실수 장면에서 웃음이 더 컸어요.'],
+ ['work-learn','나를 가르쳐 준 동료','첫 일터에서 내 질문에 답해 주던 동료가 근황을 물어요.','첫날의 실수 그림으로 남기기','동료가 해 준 말 돌려주기','내 그림을 본 신입이 안심했대요.','그런 말을 했었냐며 동료가 멋쩍게 웃었어요.'],
+ ['work-more','처음 모은 여윳돈','첫 월급을 모으던 시절의 통장이 나왔어요.','그때의 소원 목록 복원하기','사회초년생과 첫 월급 이야기하기','당시 가장 사고 싶던 건 평범한 식탁이었어요.','요즘도 첫 월급날의 설렘은 똑같았어요.'],
+];
+const links=recalls.map(([key,title,detail,a,b,x,y],i)=>({
+  id:'echo-'+key,requires:[key],title,detail,choices:[
+    pick('echo-'+key+'-a',a,'내가 기억하는 방식을 살려요.','spark',[{art:4,joy:3},{learning:3,joy:4},{art:3,bond:2,joy:2}][i%3],{narration:x}),
+    pick('echo-'+key+'-b',b,'다른 사람과 기억을 나눠요.','link',[{bond:4,joy:2},{bond:3,learning:2,joy:1},{bond:3,art:3}][i%3],{narration:y})
+  ]
+}));
+const elder=seniorEvents.map(e=>({...e, requires:e.requires?[e.requires]:[],
+  choices:e.choices.map((c,i)=>({...c,id:e.id+(i?'-b':'-a'),topic:e.topic}))}));
+const catalog=[...elder,...links,...events,...original.map(e=>({...e,requires:[]}))];
+function pair(e){
+  return e.choices?.slice(0,2).map(c=>({...c,narration:c.narration??memories[c.id]})) ??
+    [makeCard(e.id+'-a',e.a),makeCard(e.id+'-b',e.b)];
+}
+const seniorDeck=catalog.map(e=>({...e,choices:pair(e)}));
+const allPauses=[...quiet.map(([title,detail],i)=>[title,pauseLines[i],detail]),...pauses];
+const allExtras=[...options.map(([kind,title,detail],i)=>[kind,title,offerLines[i],detail]),...invitations];
+
+function unused(life,seed,deck,field){
+  const last=new Map();
+  for(const h of life.history)if(h.page?.[field]!=null)last.set(h.page[field],h.decisionAge);
+  const pool=deck.map((_,i)=>i).filter(i=>!last.has(i));
+  return pool.length ? pool[(seed+life.age*17)%pool.length] : last.keys().next().value;
+}
+export function recovery(life,seed){
+  const pauseId=unused(life,seed,allPauses,'pause');
+  const [title,narration,detail]=allPauses[pauseId];
+  return {pauseId,rest:pick('rest',title,detail??'한 해의 속도를 조금 늦춰요.','leaf',rewards.rest.effect,{narration})};
+}
+function personalized(life,chosen){
+  const results=[];
+  const selected=[...chosen.values()];
+  const hobby=selected.findLast(h=>h.hobby && h.decisionAge<=life.age-2);
+  if(hobby) results.push({id:'hobby-memory',title:hobby.hobby+' 모임의 옛 친구',source:hobby,
+    detail:'취미를 시작하던 무렵의 나를 기억하는 이웃이 찾아왔어요.',choices:[
+      pick('hobby-memory-a',hobby.hobby+' 첫날을 만화로 남기기','기억에 남은 실수까지 그려요.','spark',{art:4,joy:3},{narration:'나와 같은 실수를 했다는 사람이 손을 들었어요.'}),
+      pick('hobby-memory-b',hobby.hobby+' 초보 모임에 가기','처음 시작하는 사람과 짝을 이뤄요.','link',{bond:4,learning:3},{narration:'처음이라며 망설이던 짝이 다음 모임을 기다린대요.'}),
+    ]});
+  const work=selected.findLast(h=>h.duty);
+  if(work)results.push({id:'duty-memory',title:'내 일이 남긴 흔적',source:work,detail:'예전 일터의 후배가 그날의 결정을 다시 묻고 싶대요.',choices:[
+    pick('duty-memory-a','그때의 사정 설명하기','무엇을 얻고 포기했는지 짚어 줘요.','book',{learning:4,bond:2,joy:1},{narration:'후배는 정답보다 망설였던 이유가 더 도움이 됐대요.'}),
+    pick('duty-memory-b','후배가 찾은 답부터 듣기','세월이 흐른 뒤 달라진 점을 들어요.','link',{bond:5,joy:2},{narration:'내가 놓친 방법을 후배가 이미 실천하고 있었어요.'}),
+  ]});
+  const project=selected.findLast(h=>h.choiceId.startsWith('time-project-') && h.decisionAge<=life.age-2);
+  if(project)results.push({id:'weekend-memory',title:'그 주말을 다시 만난 날',source:project,detail:'주말에 만든 물건을 모아 전시하자는 초대장이 왔어요.',choices:[
+    pick('weekend-memory-a','작품에 탄생 일화 붙이기','만들던 날의 이야기를 적어요.','book',{learning:2,art:3,joy:2},{narration:'작품 설명을 읽은 사람이 꼭 자기 이야기 같다고 했어요.'}),
+    pick('weekend-memory-b','비슷한 물건 만든 이웃 만나기','만드는 과정부터 비교해요.','link',{bond:3,learning:3},{narration:'같은 재료로도 이렇게 다른 물건이 나올 줄은 몰랐어요.'})
+  ]});
+  return results;
+}
+// Some original pairs both cost health or cash. Keep a smaller role available
+// in the same scene, without granting the reward for either larger commitment.
+const smallRoles={
+  sky:['별을 이어 그림 남기기','창가에서 가장 밝은 별을 따라 그려요.','하늘에 나만 볼 수 있는 작은 물고기가 생겼어요.'],
+  ocean:['유리 조각의 색깔 기록하기','앉은 자리에서 바닷빛을 나눠 봐요.','초록색만 여섯 가지나 됐어요.'],
+  drum:['관객석에서 박자 맞추기','행진단이 지나갈 때 손뼉을 쳐요.','제일 작은 단원이 내 손뼉에 맞춰 발을 구르기 시작했어요.'],
+  'classic-market':['장터 안내판 써 주기','쉬어 가는 자리에 오늘의 물건을 적어요.','손님 두 명이 내 안내를 보고 가게를 찾았어요.'],
+  'classic-care':['창가에서 동화 읽어 주기','집에 있는 책 한 권을 이웃 아이와 읽어요.','끝까지 같이 읽더니 이번에는 자기가 읽어 주겠대요.'],
+};
+export function smallRole(episode){
+  if(!smallRoles[episode])return null;
+  const [title,detail,narration]=smallRoles[episode];
+  return pick(episode+'-help',title,detail,'spark',{art:2,bond:1,joy:1},{chapter:episode,narration});
 }
 
+export function chapterScene(life,seed){
+  const {age,history}=life,ctx=context(life),chosen=new Map(),seen=new Set();
+  for(const h of history){
+    if(h.choiceId && (h.choiceId!=='memory-note'||h.decisionAge===70))chosen.set(h.choiceId,h);
+    if(h.page?.episode || h.chapter) seen.add(h.page?.episode??h.chapter);
+  }
+  const job=jobProject(life,chosen);
+  const all=[...personalized(life,chosen),...seniorDeck];
+  if(job) all.push({...job,choices:pair(job)});
+  const candidates=[];
+  for(const e of all){
+    if(seen.has(e.id) || !eligible({...e,requires:null},life,ctx))continue;
+    const source=e.source??e.requires?.map(id=>chosen.get(id)).filter(Boolean).sort((a,b)=>b.decisionAge-a.decisionAge)[0];
+    if((e.requires?.length&&!source) || (source && age-source.decisionAge<2))continue;
+    candidates.push({...e,source});
+  }
+  const priority=candidates.find(e=>e.id===job?.id);
+  const next=candidates.filter(e=>e.source);
+  const pool=next.length ? next : candidates;
+  const repeats=e=>e.choices.filter(c=>ctx.effects.has(signature(c))).length;
+  const sorted=ranked(life,ctx,pool,seed);
+  // Keep the connection to an earlier choice even if both rewards are familiar.
+  const e=priority??sorted.sort((a,b)=>repeats(a)-repeats(b))[0];
+  const {pauseId,rest}=recovery(life,seed);
+  const offerId=unused(life,seed,allExtras,'extra');
+  const [kind,title,narration,detail]=allExtras[offerId];
+  const opportunity={...offers[kind],title,narration,detail:detail??'쌓아 온 힘을 이웃과 나누는 기회예요.',opportunity:true};
+  const deferred=history.flatMap(h=>{
+    if(!h.page?.deferred || chosen.has(h.page.episode+'-a') || chosen.has(h.page.episode+'-b'))return [];
+    const prior=h.page.sourceId && chosen.get(h.page.sourceId);
+    const past=prior && ['hobby-memory','weekend-memory','duty-memory'].includes(h.page.episode)
+      ? personalized(life,new Map([[prior.choiceId,prior]])).find(x=>x.id===h.page.episode)
+      : all.find(x=>x.id===h.page.episode);
+    if(!past || age>past.max || past.choices.some(c=>chosen.has(c.id)))return [];
+    return [{title:past.title,age:h.decisionAge,detail:past.detail,choices:past.choices.map(c=>({...c,chapter:past.id,returning:true}))}];
+  });
+  return {title:e.title,detail:(e.source?e.source.decisionAge+'살에 고른 ‘'+e.source.title+'’에서 이어져요. ':'')+e.detail,
+    episode:e.id,follow:!!e.source,sourceId:e.source?.choiceId,canDefer:true,pauseId,offerId,deferred,
+    choices:[...e.choices.map(c=>({...c,chapter:e.id,continuation:!!e.source})),{...rest,chapter:e.id},opportunity]};
+}
 // Keep the four existing affection/cost tiers, including a free way to spend time together.
 const dates = [
   ['바닷가에서 일출 보기','끝까지 남은 별을 함께 찾았어요.','갓 구운 빵 나눠 먹기','서로 좋아하는 부분을 떼어 주었어요.','버스 정류장에서 그림자 놀이하기','발끝을 맞춰 긴 그림자를 만들었어요.','늦잠 자기'],
@@ -432,19 +561,57 @@ const dates = [
   ['천문대에서 밤 보내기','망원경 속 토성의 고리를 같이 봤어요.','보드게임 카페 가기','승부를 잊고 새 규칙을 만들었어요.','서로의 어린 시절 퀴즈 풀기','몰랐던 별명을 하나씩 알아냈어요.','밀린 책 읽기'],
   ['벚꽃 기차 여행 가기','창문 가득 꽃잎이 흩날렸어요.','시장 꽃다발 선물하기','좋아하는 색을 기억해 줘서 기뻤어요.','첫 만남 장소 다시 찾기','처음에는 못 했던 말까지 털어놨어요.','옛 사진 정리하기'],
   ['둘만의 녹음실 예약하기','둘의 웃음까지 노래에 담겼어요.','헌책방에서 책 골라 주기','첫 장에 짧은 추천사를 적어 줬어요.','미래의 우리에게 편지 쓰기','다시 열어 볼 날을 봉투에 적었어요.','일기 쓰기'],
+  ['저녁 유람선에 오르기','다리 밑을 지날 때마다 둘의 목소리가 메아리쳤어요.','강가에서 물고기 모양 초콜릿 사기','고른 물고기의 꼬리를 서로 먼저 베어 물었어요.','물에 비친 간판 거꾸로 읽기','한 글자씩 짚다가 둘 다 가게 주인을 보고 웃었어요.','베개 커버 갈기'],
+  ['소극장 맨 앞줄 예약하기','배우의 즉석 질문에 우리 둘이 딴 대답을 했어요.','포스터 가게에서 영화 엽서 고르기','같은 영화를 고르고도 좋아하는 장면은 달랐어요.','드라마 명장면 따라 하기','주인공보다 옆집 아저씨 흉내를 더 잘 냈어요.','좋아하는 영화 끝까지 보기'],
+  ['폐교를 고친 숙소에서 자기','칠판에 둘의 이름을 쓰고 소등 종을 기다렸어요.','문방구에서 추억의 간식 나누기','처음 먹어 본다던 사람이 한 봉지를 더 샀어요.','짝꿍이 된 상상으로 쪽지 돌리기','쪽지를 펼치니 두 사람 다 수업 끝나고 만나자고 썼어요.','이불 말리며 쉬기'],
+  ['목공방에서 한 쌍의 책꽂이 만들기','두 책꽂이를 맞대니 둥근 달이 나타났어요.','문구점에서 서로의 펜 고르기','받은 펜으로 제일 먼저 서로의 이름을 적었어요.','어릴 적 읽던 동화 번갈아 읽기','내가 여우를 맡자 상대가 멋진 나무 목소리를 냈어요.','공책에 낙서하기'],
+  ['호숫가 작은 정원 관람하기','물가에 핀 꽃 사이로 사진 속 두 얼굴이 보였어요.','과수원에서 잘 익은 배 고르기','길쭉한 배와 둥근 배를 깎아 맛을 비교했어요.','서로 닮은 나무 찾아 이름 붙이기','둘이 붙인 이름이 나란히 선 나무 두 그루에 남았어요.','창문 아래 화분 옮기기'],
+  ['지역 축제 특별석에서 불꽃 구경하기','같은 순간 소원을 빌고도 내용은 비밀로 했어요.','야시장 즉석 초상화 맡기기','화가는 닮은 얼굴 대신 똑같은 손짓을 잡아냈어요.','둘만 아는 인사 동작 만들기','멀리서도 알아보는 손짓이 하나 생겼어요.','집에서 창밖 야경 보기'],
+  ['옛 기차역 식당 예약하기','승차권처럼 생긴 영수증을 반씩 뜯어 간직했어요.','길거리 호떡 반씩 맛보기','각자 산 호떡을 바꿨는데 둘 다 바꾼 쪽이 더 좋았어요.','기억에 남은 맛 순위 매기기','우리의 일등은 비 오던 날 나눠 먹은 김밥이었어요.','혼자 죽 끓여 먹기'],
+  ['염색 공방에서 손수건 물들이기','접힌 자리를 펼치니 두 장에 다른 물결이 생겼어요.','시장 단추 가게에서 모양 맞추기','서로의 소맷단에 닮은 단추를 하나씩 달았어요.','오래 입은 옷에 얽힌 사연 나누기','어떤 약속 날 입었는지 나보다 상대가 더 잘 기억했어요.','계절 옷 손질하기'],
+  ['온실 카페에서 이른 차 마시기','우리가 고른 찻잎을 닮은 나무가 바로 옆에 있었어요.','향 가게에서 서로 좋아할 비누 고르기','세수할 때마다 오늘 고른 귤 향이 떠올랐어요.','빗소리로 박자 맞추기','창틀을 두드리다가 어느새 짧은 곡이 생겼어요.','맨발로 마루에서 쉬기'],
+  ['산골 마을 별빛 축제 다녀오기','조명이 꺼진 순간 별보다 먼저 서로의 손을 찾았어요.','동네 찻집에서 퍼즐 맞추기','부족한 조각 하나가 찻잔 받침 밑에서 나왔어요.','둘만의 별명으로 짧은 시 짓기','서로가 지은 마지막 줄을 바꿔 읽으니 더 잘 어울렸어요.','라디오 사연에 귀 기울이기'],
+  ['낯선 도시에서 하루씩 안내 맡기기','한 사람은 미술관으로 다른 한 사람은 시장으로 이끌었어요.','골목 사진관에서 필름 현상하기','흔들린 사진에 둘이 같이 웃던 순간이 그대로 남았어요.','우리만의 동네 명소 뽑기','다들 지나치는 작은 계단이 첫 명소로 뽑혔어요.','오래 묵힌 여행 수첩 꺼내기'],
+  ['작은 식당 빌려 기념일 보내기','주방에서 오래전 얘기를 듣고 추억의 한 접시를 내왔어요.','작은 케이크에 기념 초 꽂기','몇 년이든 오늘 하루를 기념하자며 초 하나만 켰어요.','서로의 하루에서 고마운 일 찾기','늘 먼저 열어 준 문을 기억해 줘서 마음이 따뜻했어요.','찬장에 아껴 둔 찻잔 꺼내기'],
 ];
-export function variedDate(life, entry) {
+const soloOutcomes = [
+  '오랜만에 알람 없이 일어났어요. 함께 먹기로 한 아침은 다음에 먹기로 했어요.',
+  '별을 세다 오늘 같이 봤으면 좋았을 별 하나를 마음에 담았어요.',
+  '방을 꾸미고 나니 같이 고르려던 빈 액자가 눈에 들어왔어요.',
+  '마음은 차분해졌지만 우산을 나눠 쓰던 날이 그리웠어요.',
+  '음악에 흠뻑 빠진 사이 만나자는 연락을 놓쳤어요.',
+  '새잎을 발견했는데 바로 보여 줄 사람이 없어 아쉬웠어요.',
+  '먹고 싶은 걸 골랐는데 건너편 자리가 조금 허전했어요.',
+  '어깨가 가벼워졌어요. 나란히 운동할 시간은 줄었어요.',
+  '따뜻하게 쉬다가 기다리던 전화에 늦게 답했어요.',
+  '책을 다 읽고 보니 만나기로 한 시간을 미뤄야 했어요.',
+  '사진을 정리하다 올해는 같이 찍은 사진이 적다는 걸 알았어요.',
+  '일기는 길어졌지만 오늘 나눈 대화는 짧았어요.',
+  '깨끗한 베개에 눕자마자 잠들어 잘 자라는 인사를 놓쳤어요.',
+  '영화 끝에 나눈 감상은 짧은 문자 한 통뿐이었어요.',
+  '보송한 이불을 덮고 누웠더니 미뤄 둔 약속이 생각났어요.',
+  '공책에 그린 얼굴 하나가 오늘 못 만난 사람과 닮았어요.',
+  '방에 빛이 더 잘 들어요. 함께 가기로 한 꽃집은 다음에 들르기로 했어요.',
+  '불 켜진 거리가 예뻐서 사진을 보냈지만 답장은 늦게 왔어요.',
+  '따뜻한 한 그릇에 속이 편해졌어요. 함께할 저녁은 다음을 기약했어요.',
+  '옷 정리는 끝났지만 둘이 외출할 시간은 남지 않았어요.',
+  '시원한 마루에 앉아 쉬다 곁에 빈자리가 보였어요.',
+  '사연에 귀를 기울이다 정작 상대의 하루는 묻지 못했어요.',
+  '수첩 속 지난 여행은 생생했지만 새 계획은 뒤로 미뤘어요.',
+  '찻잔 하나만 꺼냈다가 다음엔 둘이 마셔야겠다고 생각했어요.',
+];
+
+// Reserve each holiday its own set. Changing partners never restarts the deck
+// or carries a previous partner's reply into the new relationship.
+export function variedDate(life, entry, slot) {
   const years = life.age - life.path.partner;
-  if (years <= 1) return entry;
-  const n = years - 2;
-  const cycle = Math.floor(n/dates.length);
-  const [a,an] = dates[n%dates.length];
-  const [,,b,bn] = dates[(n+cycle)%dates.length];
-  const [,,,,c,cn] = dates[(n+2*cycle)%dates.length];
-  const alone = dates[(n+3*cycle)%dates.length][6];
-  const last = life.history?.findLast(h=>h.choiceId?.startsWith('date-') && h.decisionAge >= life.age-4);
+  const past = (life.history ?? []).filter(h=>h.choiceId?.startsWith('date-'));
+  if (years <= 1 && !past.length) return entry;
+  const index = Math.max(0,(slot ?? years - 1) - 1) % dates.length;
+  const [a,an,b,bn,c,cn,alone] = dates[index];
+  const last = past.findLast(h=>h.decisionAge >= life.age-4 && h.decisionAge >= life.path.partner);
   const details = [
-    [a,an],[b,bn],[c,cn],[alone,'혼자만의 시간을 가지며 쉬었어요. 함께할 시간은 줄었어요.'],
+    [a,an],[b,bn],[c,cn],[alone,soloOutcomes[index]],
   ];
   const choices = entry.choices.map((option,i)=>{
     const [title,narration] = details[i];
@@ -454,6 +621,9 @@ export function variedDate(life, entry) {
     ][i]};
   });
   const replies = {
+    '목공방에서 한 쌍의 책꽂이 만들기':['달 모양 책꽂이에 책 꽂기','손수 만들었던 책꽂이에 첫 책을 골라요.','각자 아끼는 책 한 권이 보름달을 사이에 두고 만났어요.'],
+    '야시장 즉석 초상화 맡기기':['초상화 속 손짓 다시 해 보기','시장 화가가 그린 우리를 따라 해요.','그때만큼이나 닮은 손짓에 둘 다 웃었어요.'],
+    '염색 공방에서 손수건 물들이기':['물결 손수건으로 도시락 싸기','서로 다른 무늬의 손수건을 가져와요.','나란히 펼친 두 물결이 한 강처럼 이어졌어요.'],
     '미래의 우리에게 편지 쓰기':['전에 쓴 편지 함께 열기','약속했던 날이 왔어요.','둘이 쓴 편지의 마지막 문장이 똑같았어요.'],
     '둘이서 도자기 빚기':['우리가 만든 컵으로 차 마시기','구워진 짝꿍 컵이 배달됐어요.','차를 마실 때마다 처음 흙을 만지던 날이 생각났어요.'],
     '사진관에서 사진 찍기':['둘만의 사진전 꾸미기','예전 사진들로 빈 벽을 꾸며요.','눈을 감은 사진이 가장 마음에 들었어요.'],

@@ -325,16 +325,21 @@ function schoolYear(life, path) {
   }
   if (age < 16) return entry;
   if (path.school === 'outside') {
-    return scene(['학교 밖의 첫해', '나만의 공부 계획', '다음 길을 준비하는 해'][age - 16], '관심 있는 일을 찾아 하나씩 배워요.', [
-      pick('outside-portfolio', '만든 것 모아 보기', '혼자 해 본 일을 사진과 글로 남겨요.', 'settings', { learning: 3, art: 3 }),
-      pick('outside-learn', '관심 있는 것 배우기', '도서관이나 배움터에서 공부해요.', 'book', { learning: 4, bond: 1 }),
-      rest('쉬면서 길 찾아보기', '지금 할 수 있는 것부터 해요.'),
+    const [title,show,learn,pause,a,b,c]=[
+      ['학교 밖의 첫해','작업 과정 사진 남기기','도서관에서 주제 고르기','내 생활 리듬 찾아보기','같은 자리에서 찍은 사진을 넘기니 변화가 보였어요.','책 한 권을 펼쳤다가 옆 칸 책까지 빌렸어요.','내가 가장 집중이 잘되는 시간을 찾았어요.'],
+      ['나만의 공부 계획','작업에 설명 붙이기','동네 배움터 수업 듣기','하루 시간표 조정하기','설명을 쓰다 보니 고치고 싶은 부분이 생겼어요.','나랑 같은 질문을 품은 친구와 연락처를 나눴어요.','빽빽한 계획표에서 빈칸 두 개를 만들었어요.'],
+      ['다음 길을 준비하는 해','내 작업물로 소개서 만들기','관심 분야 선배 만나기','가고 싶은 길 적어 보기','내가 만든 것을 보여 주니 이야기할 용기가 났어요.','선배 수첩의 첫 쪽에도 내 고민이 적혀 있었어요.','주변의 기대를 지우자 내 생각이 남았어요.'],
+    ][age-16];
+    return scene(title,'학교 밖에서 직접 배울 길을 찾아요.', [
+      pick('outside-portfolio',show,'직접 해 본 일을 정리해요.','settings',{learning:3,art:3},{narration:a}),
+      pick('outside-learn',learn,'궁금한 것을 직접 알아봐요.','book',{learning:4,bond:1},{narration:b}),
+      {...rest(pause,'무리하지 않고 다음 일을 생각해요.'),narration:c},
     ]);
   }
   const [first, ...others] = entry.choices;
   if (path.school === 'science' || path.school === 'gifted') {
     return { ...entry, choices: [
-      pick(first.id, path.school === 'gifted' ? '깊이 있는 연구 해 보기' : '과학 실험과 탐구하기',
+      pick(first.id, (path.school === 'gifted' ? ['연구 질문 좁히기','연구 자료 직접 모으기','연구 발표에 도전하기'] : ['과학 실험 설계하기','실험 오차 찾아보기','과학 실험 결과 발표하기'])[age-16],
         '어려운 문제를 풀고 실험 결과를 정리해요.', 'book', { learning: path.school === 'gifted' ? 7 : 6, health: -2 }),
       ...others,
     ] };
@@ -342,14 +347,14 @@ function schoolYear(life, path) {
   if (path.school === 'vocational') {
     const [activity, breakChoice] = others;
     return { ...entry, choices: [
-      pick(first.id, '현장에서 쓰는 기술 익히기', '공구나 장비를 써 보고 만든 것을 기록해요.', 'settings', { learning: 3, art: 3 }),
+      pick(first.id, ['공구 사용 기술 익히기','가공 기술로 부품 만들기','현장 기술 시연하기'][age-16], '공구나 장비를 써 보고 만든 것을 기록해요.', 'settings', { learning: 3, art: 3 }),
       age === 18 ? { ...activity, effect: { learning: 1, art: 5 } } : activity,
       breakChoice,
     ] };
   }
   if (path.school === 'arts') {
     return { ...entry, choices: [
-      pick(first.id, '내 작품을 깊이 다듬기', '연습하고 고쳐서 새로운 작품을 완성해요.', 'spark', { art: 6, health: -2 }),
+      pick(first.id, ['작품 소재 찾기','작품 표현 방식 바꿔 보기','졸업 작품 마무리하기'][age-16], '연습하고 고쳐서 새로운 작품을 완성해요.', 'spark', { art: 6, health: -2 }),
       ...others,
     ] };
   }
@@ -850,16 +855,38 @@ function studying(life, path) {
   const data = PROGRAMS[program.kind];
   const year = data.years - program.remaining + 1;
   const finalYear = program.remaining === 1;
-  const practice = {teaching:'첫 공개 수업 준비하기',medicine:'모의 진료 기록 쓰기',nursing:'병동 인수인계 연습하기',
-    pharmacy:'복약 안내문 만들기',dentistry:'치아 모형 빚기',physicalTherapy:'재활 운동 시범 보이기',
-    training:'작업대 조립하기',graduate:'연구 결과 발표하기',caregiving:'돌봄 일지 쓰기',
-    academy:'조별 과제 이끌기',academy3:'팀 일정 조율하기',college:'현장 실습 나가기',
-    university:fieldLabel(program.field ?? 'explore')+' 전시 준비하기'}[program.kind];
-  const detail = finalYear ? '이번 해를 보내면 과정을 마쳐요.' : '배우고 싶은 것에 시간을 써요.';
+  const tasks = {
+    teaching: ['교실 뒤에서 수업 관찰하기', '그림책으로 질문 만들기', '모의 수업 녹화하기', '공개 수업 이끌기'],
+    medicine: ['환자 역할극에 참여하기', '몸의 구조를 그림으로 설명하기', '모의 진료 기록 쓰기', '진료실 대화 연습하기', '병동 회진 참관하기', '실습 사례 발표하기'],
+    nursing: ['병동 하루 일정 그리기', '모의 환자와 대화하기', '병동 인수인계 연습하기', '퇴원 안내 자료 만들기'],
+    pharmacy: ['약국의 하루 관찰하기', '약 이름 분류표 만들기', '약 봉투 글씨 비교하기', '복약 안내문 만들기', '모의 상담 진행하기', '약국 실습 발표하기'],
+    dentistry: ['치아 모형 빚기', '치아 발달 그림책 만들기', '치과 진료실 견학하기', '어린이 안내판 그리기', '모의 환자 상담하기', '구강 보건 수업 열기'],
+    physicalTherapy: ['동작을 연속 그림으로 그리기', '보행 관찰 일지 쓰기', '재활 운동 시범 보이기', '실습 과정 영상으로 엮기'],
+    graduate: ['연구 계획 공개하기', '연구 결과 발표하기'],
+    academy: ['동기 소개 영상 찍기', '단체 체육 행사 맡기', '조별 과제 이끌기', '후배 환영식 준비하기'],
+    academy3: ['팀 일정 조율하기', '동기들과 수료 앨범 만들기'],
+    college: ['현장 실습 나가기', '현장 개선안 발표하기'],
+    training: ['작업대 조립하기'],
+    caregiving: ['돌봄 일지 쓰기'],
+    university: ['전공 체험 부스 준비하기', '선배의 작업실 찾아가기', '전공 소모임 이끌기', '졸업 전시 준비하기'],
+  };
+  const [project, question, answer, practiceLine, pause, pauseLine] = [
+    ['첫 과제에 도전하기', '강의 노트에서 낯선 말을 골라요.', '수업이 끝나고 물어본 한마디가 과제의 첫 줄이 됐어요.', '처음 만난 짝과 역할을 바꾸니 어려웠던 부분이 보였어요.', '빈 강의실에서 숨 돌리기', '조용한 창가에 앉아 새 시간표를 천천히 펼쳤어요.'],
+    ['서로의 과제 읽어 주기', '친구와 초안을 바꿔 읽어요.', '당연하다고 넘긴 부분에 친구가 물음표를 그려 줬어요.', '같이 준비한 동료가 다음에도 한 조가 되자고 했어요.', '점심시간 길게 잡기', '시계를 보지 않고 밥을 먹으니 오후가 한결 가벼웠어요.'],
+    ['의견이 갈린 자료 대조하기', '서로 다른 설명의 근거를 찾아요.', '두 자료가 서로 다른 시기를 다뤘다는 걸 알아냈어요.', '다 끝난 줄 알았는데 뒷줄에서 날카로운 질문이 나왔어요.', '일찍 돌아가 저녁 챙기기', '해가 지기 전에 집에 도착해 오랜만에 따뜻한 밥을 지었어요.'],
+    ['어려운 개념 한 장에 정리하기', '빽빽한 노트를 핵심만 남기고 줄여요.', '빈칸이 하나 남아 그 부분을 다시 찾아봤어요.', '처음 보는 사람도 이해할 수 있게 순서를 바꿔 봤어요.', '주말 하루 비워 두기', '책상 위 종이를 치우고 햇빛을 쬐다가 잠들었어요.'],
+    ['실습에서 생긴 질문 파고들기', '강의에서 배운 것과 현장을 비교해요.', '실습 담당자와 이야기하다 교재에 없는 예외를 적었어요.', '긴장한 나를 보고 선배가 자기 첫날 이야기를 들려줬어요.', '실습 뒤 잠깐 눈 붙이기', '알람이 울리기도 전에 가벼운 몸으로 일어났어요.'],
+    ['마지막 과제 완성하기', '수료 전에 한 번 더 검토해요.', '마지막 장에 내 이름을 쓰고 마감 직전에 제출했어요.', '수업이 끝난 뒤에도 동료들이 내 자료를 빌려 갔어요.', '동기들과 마지막 점심 먹기', '수업 내내 못 물어본 서로의 다음 계획을 들었어요.'],
+  ][finalYear ? 5 : year - 1];
+  const title = tasks[program.kind][year - 1];
+  const detail = finalYear ? '이번 해를 보내면 과정을 마쳐요.' : '올해는 어떤 경험을 쌓을까요?';
+  const subject = program.kind === 'university' && program.field && program.field !== 'explore'
+    ? fieldLabel(program.field) : data.label;
   return scene(`${data.label} ${year}년차`, path.service?.endedAt === life.age ? `학교로 돌아왔어요. ${detail}` : detail, [
-    pick('study-project', finalYear ? '마지막 과제 끝내기' : '수업과 과제에 힘쓰기', '모르는 곳을 끝까지 공부해요.', 'book', { learning: 6, health: -2 }),
-    pick('study-experience', practice ?? '배운 것 써 보기', '직접 만들거나 현장에서 해 봐요.', 'settings', { learning: 3, art: 3, bond: 1 }, {narration:'처음엔 손이 떨렸지만 두 번째 시도에는 친구에게 요령까지 알려 줬어요.'}),
-    rest('쉬는 시간 챙기기', '친구와 밥을 먹고 푹 쉬어요.'),
+    pick('study-project', project, question, 'book', { learning: 6, health: -2 }, { narration: answer }),
+    pick('study-experience', title, `${subject}에서 배운 걸 직접 써 봐요.`, 'settings',
+      { learning: 3, art: 3, bond: 1 }, { narration: practiceLine }),
+    { ...rest(pause, '배움도 잠시 멈추고 몸을 쉬게 해요.'), narration: pauseLine },
   ]);
 }
 
@@ -869,13 +896,21 @@ function relationships(life) {
   if (path.partner === null && path.married === null && [24, 27, 30, 35, 41, 52].includes(age)) {
     const candidate = encounter(life);
     const job = CAREERS[candidate.career]?.title ?? '회사원';
-    return scene('또 만나고 싶은 사람',
-      `소개로 ${candidate.name}(${age + candidate.ageOffset}세, ${job})을 만났어요. 다시 만나고 싶은 마음이 생겼어요.`, [
-        option('date', '연애 시작하기', `${candidate.name}에게 마음을 전해요.`, 'heart', { bond: 4, joy: 5 },
+    const [headline,where,ask,friend,solo,answer]={
+      24:['또 만나고 싶은 사람','친구의 소개로','연애 시작하기','친구로 지내기','혼자만의 시간 보내기','다음에는 소개해 준 친구까지 셋이 보기로 했어요.'],
+      27:['비를 피하던 책방','책방에서 같은 책을 집다가','다음 만남에 고백하기','독서 친구가 되기','혼자 책 마저 읽기','서로 좋아할 것 같은 책을 한 권씩 골라 줬어요.'],
+      30:['한 테이블에 앉은 두 사람','지인의 결혼식에서','둘이 따로 만나 마음 전하기','여럿이 다시 모이기','먼저 자리에서 일어나기','결혼식 사진을 함께 보며 한참 웃었어요.'],
+      35:['같은 조가 된 날','동네 요리 교실에서','저녁 식사에 초대해 고백하기','요리 친구로 남기','혼자 먹을 저녁 준비하기','서로 실패한 요리 사진도 보내 주는 사이가 됐어요.'],
+      41:['우연히 맞춘 걸음','여행길에서','돌아와서 교제 신청하기','여행 소식만 나누기','남은 길 혼자 가기','가끔 낯선 도시에서 찍은 사진이 도착해요.'],
+      52:['공연이 끝난 뒤','작은 공연장에서','함께하고 싶다고 말하기','공연 친구가 되기','혼자 여운 즐기기','보고 싶은 공연이 생기면 먼저 연락하는 친구가 됐어요.'],
+    }[age];
+    return scene(headline,
+      `${where} ${candidate.name}(${age + candidate.ageOffset}세, ${job})을 만났어요. 다시 만나고 싶은 마음이 생겼어요.`, [
+        option('date', ask, `${candidate.name}에게 마음을 전해요.`, 'heart', { bond: 4, joy: 5 },
           'partner', 'start', '돌아가는 길에 이미 했던 이야기를 두어 번 떠올렸어요.',
           { partnerInfo: candidate, narration: `${candidate.name}와 연애를 시작했어요.` }),
-        pick('stay-friends', '친구로 지내기', '편하게 만나 이야기를 나눠요.', 'link', { bond: 5, joy: 2 }),
-        rest('혼자만의 시간 보내기', '좋아하는 일을 하면서 쉬어요.'),
+        pick('stay-friends', friend, '연애 대신 친구로 지내요.', 'link', { bond: 5, joy: 2 },{narration:answer}),
+        rest(solo, '만남을 이어 가지 않고 나를 위한 시간을 보내요.'),
       ]);
   }
   if (path.partner !== null && path.married === null && (path.romance?.affection ?? 55) <= 20) {
@@ -888,15 +923,22 @@ function relationships(life) {
   }
   if (path.partner !== null && path.married === null && age - path.partner >= 2 && [29, 32, 36, 43, 55].includes(age)) {
     const loved = path.romance?.name ?? '연인';
-    return scene('함께 살까?', `${loved}와 함께할 미래를 상상해요. 결혼에는 20코인이 필요해요.`, [
+    const [headline,talk,wait,line]={
+      29:['함께 살까?','둘이 살 집을 그려 봤어요.','지금처럼 만나기','서두르지 않고 다음에 만날 날부터 정했어요.'],
+      32:['서로의 집 열쇠','집에 돌아갈 때마다 헤어지기 아쉽대요.','주말에 번갈아 초대하기','주말마다 서로의 식탁에 수저가 두 벌씩 놓였어요.'],
+      36:['둘의 생활비','같이 살면 지출을 어떻게 나눌지 얘기했어요.','데이트 통장부터 만들기','첫 지출은 작은 빵집에서 산 간식이었어요.'],
+      43:['서로 다른 하루','하루를 시작하는 시간이 달라요. 함께 살면 어떨까요?','각자의 생활 리듬 지키기','서로의 일정표에 둘만의 저녁을 먼저 표시했어요.'],
+      55:['오래 함께할 방식','앞으로 어디서 누구와 늙어 갈지 생각해요.','각자 살며 곁을 지키기','서로의 연락처에 가장 먼저 전화할 사람으로 이름을 올렸어요.'],
+    }[age];
+    return scene(headline, `${loved}와 만난 지 ${age-path.partner}년. ${talk} 결혼에는 20코인이 필요해요.`, [
       option('marry', '결혼하기', '결혼식과 새 살림에 20코인을 써요. 결혼 후 맞벌이 가계를 꾸려요.', 'heart',
         { bond: 6, joy: 6, money: -20 }, 'marry', true,
         `${loved}와 함께 살아갈 약속을 했어요.`, {
           conditions: [{ label: '애정 65점 이상', met: (path.romance?.affection ?? 70) >= 65 }],
           affection: 5, narration: `${loved}와 결혼식을 열었어요.`,
         }),
-      pick('keep-dating', '지금처럼 만나기', '서로를 더 알아가요.', 'heart', { bond: 4, joy: 3 },
-        { affection: 4 }),
+      pick('keep-dating', wait, '결혼을 미루고 계속 만나요.', 'heart', { bond: 4, joy: 3 },
+        { affection: 4,narration:line }),
       option('part', '헤어지기', '함께한 시간을 기억하고 각자의 길을 가요.', 'leaf', { health: 2, joy: -2 },
         'partner', 'end', '헤어지고도 그 사람이 집에 잘 닿았으면 했어요.',
         { narration: '함께한 날들에 고마움을 전하고 각자의 길을 걷기로 했어요.' }),
@@ -904,23 +946,46 @@ function relationships(life) {
   }
   if (path.married !== null && path.children.length < 2 && [31, 34, 37, 40].includes(age) &&
     age - Math.max(path.married, path.children.at(-1) ?? path.married) >= 2) {
-    return scene('새 식구를 맞이할까?', '배우자와 아이를 돌볼 시간과 돈을 생각해요.', [
-      option('have-child', '아이를 맞이하기', '태어날 아이를 위해 시간과 돈을 준비해요.', 'sprout', { money: -9, health: -3, bond: 6, joy: 5 },
-        'child', true, '작은 손에 내 손가락을 쥐여 줬어요. 누군가도 처음에 내게 그랬겠지요.',
-        { narration: '처음 품에 안은 아이의 손을 조심스레 잡았어요.' }),
-      pick('later-family', '조금 더 기다리기', '지금 필요한 준비를 이야기해요.', 'clock', { health: 2, bond: 3 }),
-      rest('지금의 생활 이어가기', '곁에 있는 사람과 한 해를 보내요.'),
+    const second = path.children.length === 1;
+    const [topic, later, plan, pause, weekend] = {
+      31: ['아이를 돌볼 시간', '돌봄 시간표부터 짜기', '겹치는 일정에 표시를 하니 서로 양보할 시간이 보였어요.', '둘이 쉬는 주말 보내기', '아무 계획도 없이 늦은 아침을 함께 먹었어요.'],
+      34: ['집 안의 빈자리', '살림 정리부터 해 보기', '묵은 짐을 빼니 작은 방에 햇볕이 들었어요.', '익숙한 동네에서 쉬기', '늘 지나치던 벤치에 앉아 해가 질 때까지 이야기했어요.'],
+      37: ['함께 쓸 생활비', '가계부 같이 적어 보기', '각자 적어 본 예상 비용이 달라 한참 이야기를 나눴어요.', '가족 소풍 다녀오기', '빈 도시락을 베개 삼아 나무 그늘에서 낮잠을 잤어요.'],
+      40: ['앞으로의 가족 모습', '서로의 바람 듣기', '말없이 고민하던 이유를 알자 어깨에 들어간 힘이 풀렸어요.', '지금의 일상 기념하기', '평범한 아침에 찍은 가족사진을 식탁 옆에 걸었어요.'],
+    }[age];
+    const waited = life.history?.some(h => h.choiceId === 'later-family' && h.decisionAge > (path.children[0] ?? path.married));
+    return scene(topic, (waited ? '미뤄 뒀던 이야기를 꺼내요. ' : '') +
+      (second ? '첫째에게 동생이 생긴다면 우리 하루가 어떻게 달라질까요?' : '우리 둘이 아이를 맞이할 준비가 됐을까요?'), [
+      option('have-child', second ? '둘째 맞이하기' : '첫아이 맞이하기', '아이를 돌볼 시간과 돈을 준비해요.', 'sprout',
+        { money: -9, health: -3, bond: 6, joy: 5 }, 'child', true,
+        second ? '첫째가 동생 옆에 자기 인형을 살짝 놓았어요.' : '작은 손이 내 손가락을 꼭 붙들었어요.',
+        { narration: second ? '둘째를 안고 첫째와 눈높이를 맞췄어요.' : '처음으로 내 아이를 품에 안았어요.' }),
+      pick('later-family', later, '아이를 맞을지 결정은 미루고 준비부터 해요.', 'clock',
+        { health: 2, bond: 3 }, { narration: plan }),
+      { ...rest(pause, '지금 곁에 있는 가족과 시간을 보내요.'), narration: weekend },
     ]);
   }
-  const index = path.children.findIndex(birth=>[7,19].includes(age-birth));
-  const childAge = age - path.children[index];
-  if ([7, 19].includes(childAge)) {
-    const school = childAge === 7;
-    return scene((index ? '둘째' : '첫째') + (school ? ' 아이의 첫 등교' : ' 아이가 집을 떠나는 날'),
-      school ? '가방이 아이의 등을 다 덮었어요. 내 첫 가방도 저렇게 컸을까요?' : '현관에 아이가 챙긴 큰 가방이 놓여 있어요.', [
-      pick('child-sendoff', '함께 걸어가기', '새로 시작할 이야기를 들어요.', 'link', { bond: 5, joy: 3 }),
-      pick('child-note', '가방에 쪽지 넣기', '힘들면 언제든 돌아오라고 써요.', 'spark', { art: 4, bond: 3 }),
-      rest('손 흔들어 주기', '모습이 멀어질 때까지 바라봐요.'),
+  const index = path.children.findIndex(birth => [7, 19].includes(age - birth));
+  if (index >= 0) {
+    const birth = path.children[index];
+    const school = age - birth === 7;
+    const who = index ? '둘째' : '첫째';
+    const firstDay = !school && life.history?.find(h => h.decisionAge === birth + 7 &&
+      ['child-sendoff', 'child-note'].includes(h.choiceId));
+    const memory = firstDay?.choiceId === 'child-note'
+      ? index ? '첫 등교 날 서로 얼굴을 그렸던 종이가 필통에서 나왔어요. ' : '첫 등교 날 내가 써 준 응원 쪽지가 공책에 아직 붙어 있어요. '
+      : firstDay ? '처음 교문 앞까지 같이 걸었던 날이 떠올라요. ' : '';
+    const [detail, send, sendLine, note, noteLine, pause, pauseLine] = school
+      ? index
+        ? ['둘째가 신발끈을 혼자 묶겠다고 현관에 앉았어요.', '둘째 발걸음에 맞춰 걷기', '교문 앞에서 둘째가 “이번엔 내가 먼저 갈게!” 하고 뛰어갔어요.', '둘째 필통에 웃는 얼굴 그려 넣기', '집에 온 둘째가 필통 속 종이 뒷면에 내 얼굴을 그려 줬어요.', '현관에서 손뼉 쳐 주기', '스스로 매듭을 지은 둘째가 신발을 자랑하며 나섰어요.']
+        : ['첫째가 커다란 가방을 메고 문 앞에서 나를 기다려요.', '첫째 손잡고 교문까지 가기', '교문이 보이자 아이가 먼저 내 손을 놓고 친구에게 달려갔어요.', '첫째 가방에 응원 쪽지 넣기', '아이가 쪽지를 공책 첫 장에 붙여 왔어요.', '창가에서 손 흔들기', '모퉁이를 돌던 첫째가 뒤돌아 두 손을 번쩍 들었어요.']
+      : index
+        ? ['둘째가 마지막 상자에 뭘 넣을지 고민해요.', '둘째와 새집까지 짐 나르기', '둘이서 처음 조립한 선반에 가족사진을 올렸어요.', '둘째에게 집밥 조리법 써 주기', '며칠 뒤 둘째가 직접 차린 저녁상 사진이 왔어요.', '빈방 정리는 내일로 미루기', '불을 끄려다 빈 책상에 앉아 한참 창밖을 봤어요.']
+        : ['첫째가 챙긴 큰 가방이 현관에 놓여 있어요.', '첫째와 정류장까지 걷기', '버스에 오른 첫째가 창문에 입김을 불어 하트를 그렸어요.', '첫째에게 첫 독립 축하 편지 쓰기', '밤늦게 “짐 풀고 제일 먼저 읽었어”라는 문자가 왔어요.', '첫째가 떠난 뒤 차 한 잔 마시기', '습관처럼 꺼낸 아이의 컵을 가만히 찬장에 돌려놨어요.'];
+    return scene(who + (school ? ' 아이의 첫 등교' : ' 아이가 집을 떠나는 날'), memory + detail, [
+      pick('child-sendoff', send, '아이의 새 출발에 동행해요.', 'link', { bond: 5, joy: 3 }, { narration: sendLine }),
+      pick('child-note', note, '혼자서도 꺼내 볼 작은 선물을 남겨요.', 'spark', { art: 4, bond: 3 }, { narration: noteLine }),
+      { ...rest(pause, '집에서 아이를 배웅해요.'), narration: pauseLine },
     ]);
   }
   return null;
@@ -956,20 +1021,46 @@ function housing(life, path) {
     choices.unshift(move('buy-home', '내 집 사기', refund ? '돌려받는 전세금을 집값에 보태요.' : '오래 모은 돈으로 집을 사요.', 80, 'own', { joy: 9, bond: 3 },
       '처음으로 벽에 못을 박고, 오래 간직한 사진을 걸었어요.', '오래 모은 돈으로 집을 사고 벽에 아끼던 사진을 걸었어요.'));
   }
-  choices.push(rest('지금 집에서 지내기', '살던 곳에서 지내며 몸과 마음을 쉬게 해요.'));
-  return scene(first ? '처음 집 구하기' : moving ? '어디에서 지낼까?' : '내 집을 살까?',
-    first ? '내가 살 곳을 골라요.' : moving ? '일터나 가족 가까이 갈지 생각해요.' : '집값과 모아 둔 돈을 살펴봐요.', choices);
+  // Costs and move actions stay the same. The reason to move changes with age.
+  const [headline,detail,rent,lease,buy,stay,settled]={
+    23:['처음 집 구하기','이제 내 열쇠로 문을 열고 싶어요. 짐이라곤 상자 세 개뿐이에요.','월세집 구하기','전셋집 구하기',null,'지금 집에서 지내기','당장 필요한 살림부터 상자에 하나씩 모았어요.'],
+    28:['독립을 다시 생각한 날','밤늦게도 눈치 보지 않고 불을 켤 수 있는 방이 있으면 좋겠어요.','작은 월세방에서 독립하기','방 두 칸 전세 얻기',null,'독립 자금 더 모으기','방을 보러 다닌 덕에 필요한 돈이 얼마인지 알게 됐어요.'],
+    33:['내 집을 살까?','살던 동네에 매물이 나왔어요. 익숙한 골목에 오래 살고 싶은지 생각해요.','골목 안쪽 월세방 고르기','옆 동네 전세 알아보기','살던 동네에 집 사기','이사 계획 미루기','집을 보러 갔다가 단골 가게에서 저녁을 먹고 돌아왔어요.'],
+    39:['집을 나서면 얼마나 걸릴까?',path.children.length?'아이와 자주 다니는 길에 큰길을 건너야 해요.':'자주 가는 곳마다 버스를 두 번씩 갈아타요.','정류장 앞 월세로 옮기기','큰길 건너편 전세 고르기','생활권 가까이 집 사기','지금 집에서 지름길 찾기','뒷문으로 나가면 골목 하나가 짧아진다는 걸 알았어요.'],
+    47:['볕이 드는 방','맑은 날에도 방 한구석이 어두워요. 창이 큰 집을 보러 갈까요?','볕 좋은 월세 알아보기','남향 전셋집으로 옮기기','큰 창이 있는 집 사기','가구 배치만 바꾸기','책상을 창가에 두니 낮에는 등을 켤 필요가 없어졌어요.'],
+    54:['오래 머물 동네','이삿짐을 줄여 보려다가 자주 만나는 사람들 얼굴이 떠올랐어요.','시장 옆 월세로 옮기기','친한 이웃 곁에 전세 얻기','마당 있는 작은 집 사기','이웃들과 계속 살기','버릴 짐을 나누다가 이웃들과 해 질 때까지 얘기했어요.'],
+    68:['계단을 오르며 든 생각','한 손에 장바구니를 들고도 편히 드나들 집을 생각해요.','낮은 층 월세로 옮기기','승강기 있는 전세 고르기','문턱 낮은 집 사기','익숙한 집에 더 머물기','새 집을 고르는 대신 현관에 신발 신을 의자를 놨어요.'],
+  }[age];
+  choices.push({...rest(stay,'이사 비용을 쓰지 않고 살던 곳에 남아요.'),narration:settled});
+  const names={'rent-room':rent,'lease-home':lease,'buy-home':buy,
+    'move-home':age===68?'계단 적은 집으로 이사하기':'이웃과 가까운 집으로 옮기기',
+    'fix-home':age===68?'현관에 경사로 놓기':'지금 집 고치기'};
+  const prior=home?.at!=null ? home.at+'살에 고른 '+HOME_NAMES[home.kind]+'에 살고 있어요. ' : '';
+  return scene(headline,prior+detail,choices.map(c=>names[c.id] ? {...c,title:names[c.id],
+    ...(c.id!=='buy-home' && {narration:({
+      'rent-room':'월세 계약을 마치고 '+['새 동네 지도를 펼쳤어요.','가장 먼저 스탠드를 샀어요.','골목의 고양이에게 인사했어요.','버스 오는 시간을 재 봤어요.','볕 드는 자리에 화분을 놓았어요.','시장까지 장 보러 걸어갔어요.','가볍게 현관을 드나들었어요.'][[23,28,33,39,47,54,68].indexOf(age)],
+      'lease-home':['전셋집 현관문을 내 열쇠로 처음 열었어요.','빈 방에 놓을 책장부터 골랐어요.','새 동네까지 짐을 옮기며 골목 이름을 익혔어요.','한결 짧아진 길 덕에 아침에 여유가 생겼어요.','바닥에 길게 드는 볕을 따라 빨래를 널었어요.','옆집에서 이삿짐을 함께 풀어 줬어요.','두 손에 짐을 들고도 편하게 올라왔어요.'][[23,28,33,39,47,54,68].indexOf(age)],
+      'fix-home':age===68?'바퀴 달린 장바구니가 문턱에 걸리지 않았어요.':'수리를 마치고 이웃들을 집에 초대했어요.',
+      'move-home':age===68?'장 보고 돌아오는 길이 한결 편해졌어요.':'집들이가 끝나고 친구들이 걸어서 돌아갔어요.',
+    })[c.id]})} : c));
 }
 
 function retirementScene(life, mandatory) {
   const job = CAREERS[life.career];
   const age = retirementAge(life.career);
+  const last = life.history?.findLast(h => h.choiceId === 'mentor-work');
+  const [title, retire, leave, keep, stay] = {
+    35: ['선수 생활의 다음 장', '선수 생활 마무리하기', '운동 가방을 비우다 닳은 신발 한 켤레를 남겨 두었어요.', '다음 시즌에도 뛰기', '후배들과 새 시즌 첫 훈련 날짜를 정했어요.'],
+    55: ['출근하지 않는 아침을 그려 보다', '조기 은퇴 시작하기', '매일 울리던 알람을 끄고 첫 평일 아침을 느긋하게 보냈어요.', '지금 일에 더 도전하기', '달력에 올해 꼭 마치고 싶은 일 하나를 적었어요.'],
+    60: ['예순에 다시 짜는 시간표', '예순부터 내 시간 갖기', '수첩에서 일정을 지우니 하고 싶던 일이 하나둘 생각났어요.', '일하며 후배와 경험 나누기', '후배가 먼저 자기 방식을 알려 줘서 나도 한 수 배웠어요.'],
+    65: ['오래 해 온 일을 더 이어 갈까?', '이제 일터에서 물러나기', '마지막으로 일터의 문을 나서며 한 번 더 뒤를 돌아봤어요.', '내 일의 다음 장 준비하기', '함께 일하는 사람들과 새로 배울 일부터 골랐어요.'],
+  }[life.age] ?? [];
   const options = [
-    option('retire', mandatory ? '정년 퇴직하기' : '조기 은퇴하기',
+    option('retire', mandatory ? '정년 퇴직하기' : retire,
       '직장 수입이 끝나고 기본 은퇴 수입을 받아요. 모아 둔 노후 저축의 수령 방식은 은퇴 후 선택해요.',
       'leaf', { health: 4, joy: 4 }, 'retire', true,
-      '오랫동안 일했던 곳에 마지막 인사를 건넸어요.',
-      { narration: '마지막 일을 마치고 후배들에게 인사를 전했어요.' }),
+      '일터에 마지막 인사를 건넸어요.',
+      { narration: mandatory ? `${job.title} 생활을 마치고 마지막 퇴근길에 올랐어요.` : leave }),
   ];
   if (life.career === 'athlete' && (life.path.workYears?.athlete ?? 0) >= 3) {
     options.push(pick('coach-transition', '운동 지도자로 전직하기',
@@ -979,26 +1070,40 @@ function retirementScene(life, mandatory) {
         narration: '선수로 뛰던 곳에서 이제는 후배들을 지도하기 시작했어요.' }));
   }
   if (!mandatory) {
-    options.push(pick('mentor-work', '일을 계속하기',
+    options.push(pick('mentor-work', keep,
       Number.isFinite(age)
         ? `${age}세에는 정년이 되어 퇴직하게 돼요. 지금은 일을 계속해요.`
         : '정해진 활동 연령 상한이 없어요. 원하는 만큼 무대 활동을 이어갈 수 있어요.',
-      'book', { learning: 2, bond: 3 }));
+      'book', { learning: 2, bond: 3 }, { narration: stay }));
   }
-  return scene(mandatory ? `${job.title} 정년의 날` : '일을 그만둘 때가 올까?',
+  const reminder = last ? `${last.decisionAge}살에는 ‘${last.title}’로 마음을 정했어요. ` : '';
+  return scene(mandatory ? `${job.title} 정년의 날` : title,
     mandatory ? `${job.title} 정년인 ${age}세가 되었어요. 은퇴하거나 다른 일을 시작할 준비를 해요.`
-      : '노후 자금과 체력을 살피고 앞으로의 일을 골라요.', options);
+      : reminder + '노후 자금과 체력을 살피고 앞으로의 일을 골라요.', options);
 }
 
 function laterLife(life, path) {
   const age = life.age;
-  if (age === 45 || age === 53) {
-    const title = age === 45 ? '오랜만에 온 전화' : '옛날 사진을 찾은 날';
-    const detail = age === 45 ? '보고 싶었던 사람의 목소리가 들려요.' : '서랍에서 어릴 적 이름표와 사진을 찾았어요.';
-    return scene(title, detail, [
-      pick('care-visit', '찾아가서 안부 묻기', '함께 걷고 이야기를 나눠요.', 'link', { bond: 6, joy: 3, money: -2 }, { after: '별말 없이 나란히 앉았던 시간이 오래 남았어요.' }),
-      pick('care-record', '이야기 글로 남기기', '지금 듣는 말을 공책에 적어요.', 'spark', { art: 5, learning: 2, bond: 2 }),
-      rest('전화 한 통 더 하기', '어떻게 지내는지 물어요.'),
+  if (age === 45) {
+    const met = life.history?.some(h => h.choiceId === 'reunion');
+    return scene('다온에게서 온 전화', met ? '“그날 나무 앞에서 찍은 사진, 아직 있어?”' : '“나 다온이야. 학교 앞 문방구 기억나?”', [
+      pick('care-visit', met ? '다온과 나무 앞에서 다시 사진 찍기' : '다온과 학교 앞 골목 찾아가기',
+        '차비를 내고 고향으로 가요.', 'link', { bond: 6, joy: 3, money: -2 },
+        { narration: met ? '두 사진을 포개 보니 우리보다 나무가 더 많이 자랐어요.' : '문방구는 없어졌지만 다온은 그 앞 계단 수까지 기억했어요.' }),
+      pick('care-record', '다온과 어린 시절 기억 맞춰 쓰기', '서로 기억하는 장면을 한 줄씩 적어요.', 'spark', { art: 5, learning: 2, bond: 2 },
+        { narration: '내가 잊은 반 친구들의 별명을 다온이 빈칸에 채워 줬어요.' }),
+      { ...rest('다온과 밤늦도록 통화하기', '소파에 기대 서로의 근황을 들어요.'), narration: '끊으려 할 때마다 다온이 “아, 맞다!” 하며 새 이야기를 꺼냈어요.' },
+    ]);
+  }
+  if (age === 53) {
+    const wrote = life.history?.some(h => h.decisionAge === 45 && h.choiceId === 'care-record');
+    return scene('부모님의 낡은 사진첩', '내 나이였던 부모님의 사진이 나왔어요. 그때는 어떤 꿈이 있었을까요?', [
+      pick('care-visit', '사진 속 동네 찾아가기', '사진첩을 들고 옛 주소를 찾아가요.', 'link', { bond: 6, joy: 3, money: -2 },
+        { narration: '동네 어르신이 사진을 보더니 부모님의 옛 별명을 들려주셨어요.' }),
+      pick('care-record', wrote ? '어린 시절 기록에 부모님 사진 더하기' : '부모님 사진에 짧은 글 붙이기',
+        '사진 뒷면의 날짜와 장소를 옮겨 적어요.', 'spark', { art: 5, learning: 2, bond: 2 },
+        { narration: wrote ? '다온과 쓴 공책 옆에 그 시절 우리 가족의 모습도 남겼어요.' : '같은 여름에 찍은 사진들이 한 편의 여행기가 됐어요.' }),
+      { ...rest('부모님과 닮은 표정 찾아보기', '내 사진과 나란히 놓고 천천히 넘겨요.'), narration: '웃을 때 살짝 찡그리는 콧등이 꼭 닮았어요.' },
     ]);
   }
   if (life.career && path.retired === null &&
@@ -1268,7 +1373,7 @@ export function bonusScene(life, done) {
     return { ...investmentOffer(life), key: 'investment', fallback: 'rest' };
   }
   if (holidays.includes(age) && path.partner !== null && path.married === null && !done.includes('dating')) {
-    return { ...variedDate(life, dateActivities(life)), key: 'dating', fallback: 'date-alone' };
+    return { ...variedDate(life, dateActivities(life), holidays.indexOf(age)), key: 'dating', fallback: 'date-alone' };
   }
   const license = degreesOf(path).findLast(({ kind, age: graduatedAt }) =>
     LICENSES[kind] && !Number.isInteger(path[LICENSES[kind].record]) &&
@@ -1311,9 +1416,18 @@ export function annualScene(life) {
     }
     if ([11, 13, 15, 17, 18].includes(age)) {
       const outside = path.school === 'outside';
-      const sport = option('sports-team', outside ? '동네 운동팀에서 훈련하기' : '운동부에서 훈련하기',
-        '운동선수에 도전할 때 필요한 경험을 쌓아요.', 'flag', { health: 5, learning: -1, bond: 1 },
-        'sport', 1, '연습이 끝나고 친구들과 땀을 닦으며 웃었어요.');
+      const [training, result] = {
+        11: ['기초 훈련 체험하기', '처음엔 벅찼던 운동장 한 바퀴를 친구와 나란히 마쳤어요.'],
+        13: ['짝 훈련 참가하기', '친구가 불러 준 박자에 맞추자 발이 한결 가벼워졌어요.'],
+        15: ['기록 측정에 도전하기', '마지막 시도에서 오늘 기록을 조금 더 줄였어요.'],
+        17: ['연습 경기 뛰기', '처음엔 긴장했지만 동료가 내 이름을 부르자 제 속도를 찾았어요.'],
+        18: ['선발전 대비 훈련하기', '동료와 연습을 마치고 각자 잘한 점을 하나씩 말해 줬어요.'],
+      }[age];
+      const count = path.sportYears ?? 0;
+      const sport = option('sports-team', (outside ? '동네 운동팀 ' : '운동부 ') + training,
+        `운동선수에 필요한 팀 경험을 쌓아요. 현재 경력 ${count}년.`, 'flag',
+        { health: 5, learning: -1, bond: 1 }, 'sport', 1, count === 1 ? '팀 경험 2년을 채웠어요.' : '',
+        { narration: result });
       choices = [...choices, sport];
     }
     const audition = idolAudition(life);
@@ -1570,6 +1684,7 @@ export function yearlySources(life) {
   const serving = path.service?.status === 'serving';
   const career = CAREERS[life.career];
   const sources = [];
+  for(const g of path.grants??[]) if(g.at===age && g.won) sources.push({id:'grant-'+g.name,label:g.name+' 활동 지원금',years:1,effect:{money:6}});
   if (serving) {
     sources.push({ id: 'service', label: '복무 중 받는 돈', years: path.service.until - age, effect: { money: 1 } });
   } else if (path.retired !== null) {
@@ -1767,7 +1882,8 @@ export function farewell(life, finalChoice) {
   const family=path.children.map((birth,i)=>(life.age-birth)+'살 '+(i?'둘째':'첫째')).join(', ');
   const partner=path.romance?.name;
   const person=[partner,family].filter(Boolean).join(', ');
-  const detail=[job && job+' 시절의 일들이 떠올랐어요.',record ? '가장 또렷한 기억은 ‘'+record+'’였어요.' :
+  const hobby=Object.values(path.hobbies??{}).sort((a,b)=>b.count-a.count)[0];
+  const detail=[hobby?.count>=2 && hobby.start+'살에 시작한 '+hobby.name+' 취미가 오래 곁에 남았어요.',job && job+' 시절의 일들이 떠올랐어요.',record ? '가장 또렷한 기억은 ‘'+record+'’였어요.' :
     life.history?.length ? '오래된 기록 한쪽에 '+keepsake(life)+' 이야기가 남았어요.' : '',
     person && '마지막으로 떠올린 얼굴은 '+person+'였어요.',
     life.history?.some(h=>h.choiceId==='reunion') && '다온과 다시 만났던 나무도 눈에 선했어요.'].filter(Boolean);
