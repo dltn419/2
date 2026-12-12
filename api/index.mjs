@@ -1,3 +1,4 @@
+import { release } from '../public/release.mjs';
 import { attachDatabasePool, ipAddress } from '@vercel/functions';
 import pg from 'pg';
 import { makeGameApi } from '../server/game-api.mjs';
@@ -16,7 +17,7 @@ if (pool) {
   pool.on('error', (error) => console.error('100nyeon idle database connection failed', error.code ?? error.name));
   attachDatabasePool(pool);
 }
-const api = makeGameApi({ store: pool && postgresRooms(pool), requireRoomPassword: true });
+const api = makeGameApi({ store: pool && postgresRooms(pool, process.env.VERCEL_ENV === 'production' ? release : 0), requireRoomPassword: true });
 
 export default {
   fetch(request) {

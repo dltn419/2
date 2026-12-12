@@ -9,7 +9,7 @@ import { applyDeadline, makeGameApi } from './server/game-api.mjs';
 
 const PUBLIC = fileURLToPath(new URL('./public/', import.meta.url));
 const MIME = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.svg': 'image/svg+xml', '.webp': 'image/webp' };
+  '.woff2': 'font/woff2', '.txt': 'text/plain', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
 
 function errorResponse(response, status, error) {
   response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
@@ -37,7 +37,10 @@ export function makeServer({ dataDir = process.env.DATA_DIR || './data', hostPin
     response.setHeader('content-security-policy', "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'");
     try {
       const url = new URL(request.url, 'http://localhost');
-      if (url.pathname.startsWith('/api/')) {
+      if (url.pathname === '/release.mjs' && process.env.RAILWAY_DEPLOYMENT_ID) {
+        response.writeHead(200, { 'content-type': MIME['.mjs'], 'cache-control': 'no-store' });
+        response.end(`export const release = ${JSON.stringify(process.env.RAILWAY_DEPLOYMENT_ID)};`);
+      } else if (url.pathname.startsWith('/api/')) {
         const init = { method: request.method, headers: request.headers };
         if (!['GET', 'HEAD'].includes(request.method)) {
           init.body = Readable.toWeb(request);

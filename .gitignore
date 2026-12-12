@@ -5,3 +5,7 @@ data/
 *.tmp
 
 .vercel/
+
+public/art/galmuri.woff2
+public/art/galmuri-license.txt
+public/release.mjs

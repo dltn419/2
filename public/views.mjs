@@ -196,21 +196,25 @@ export function interestPickerView(selected, submitLabel) {
 
 export function homeView(code, selected, saved) {
   const classroom = AVATARS.map((item, index) => avatar(index)).join('');
+  const villagers = [[1, 'male', 42, 'farmer'], [3, 'female', 17], [0, 'male', 9],
+    [2, 'female', 30, 'doctor'], [4, 'male', 71]].map(([index, sex, age, career]) =>
+      portrait(index, sex, age, appearance({age, career}, {school:'general'}))).join('');
   return `<div class="shell home">
     <section class="home-hero">
       <div class="hero-copy">
-        <div class="eyebrow">${icon('sprout')} <span>교실 인생 게임</span></div>
-        <h1>같은 마을,<br>다른 <em>인생.</em></h1>
-        <p>태어나고, 배우고, 선택하며 나만의 인생을 만들어 봐요.</p>
+        <div class="eyebrow">${icon('sprout')} 우리들의 인생 기록장</div>
+        <h1>같은 마을,<br> 다른 <em>인생.</em></h1>
+        <p>한 해씩 선택하며 나만의 인생을 만들어 봐요.</p>
         <div class="hero-actions">
-          <a class="button primary" href="#join">${icon('down')} 학생 참가</a>
+          <a class="button primary" href="#join">${icon('users')} 학생 참가</a>
           ${button('practice', '혼자 체험', 'play')}
+          <a class="button" href="#teacher">${icon('board')} 교사</a>
         </div>
       </div>
       <figure class="world-card">
-        <div class="world-top"><span><i></i> 100년 마을</span></div>
-        <img src="/art/village.svg" alt="오렌지색 지붕의 집과 친구들이 있는 햇살 밝은 도트 마을" width="384" height="218" fetchpriority="high">
-        <figcaption><span>${icon('sun')} 오늘도 맑음</span></figcaption>
+        <img src="/art/village.svg" alt="마을에 모인 학생과 어른들" width="384" height="218" fetchpriority="high">
+        <div class="town-party" aria-hidden="true">${villagers}</div>
+        <figcaption><span>${icon('sun')} 100년 마을</span></figcaption>
       </figure>
     </section>
     <div class="chapter-road"><span>인생의 여정</span><ol>${stageNames}<li>그다음 이야기</li></ol></div>
@@ -231,11 +235,11 @@ export function homeView(code, selected, saved) {
         </form>
         ${saved.player ? button('resume-player', '지난 인생 이어 하기', 'book', 'quiet') : ''}
       </article>
-      <article class="panel entry-panel teacher-entry">
+      <article id="teacher" class="panel entry-panel teacher-entry">
         <div class="entry-top"><span class="tile-icon amber">${icon('board')}</span><span class="eyebrow">교사</span></div>
         <h2>우리 반 방 만들기</h2>
         <p class="subtle">최대 20명 · 방을 만들고 QR로 초대하세요.</p>
-        <div class="chalkboard" aria-hidden="true"><div>우리 반 시간표<span>01 — 100</span></div><div class="classroom">${classroom}</div></div>
+        <div class="chalkboard" aria-hidden="true"><div>우리 반 마을<span>0살 → 100살</span></div><div class="classroom">${classroom}</div></div>
         ${button('create', '교사 방 만들기', 'arrow', 'dark')}
         ${button('host-reopen', '코드로 교사 방 열기', 'lock', 'quiet')}
         ${saved.host ? button('resume-host', '지난 진행실 열기', 'clock', 'quiet') : ''}

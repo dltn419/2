@@ -46,14 +46,6 @@
   <path fill="#a5774e" d="M250 112h6v16h-6z"/>
   <path fill="#ffe3a2" d="M254 120h2v2h-2z"/>
   <path fill="#bba06f" d="M246 128h15v3h-15zm43-3h3v12h-3zm10 2h3v12h-3zm10 2h3v12h-3zm-20 1h23v3h-23z"/>
-  <!-- A few townspeople on the road -->
-  <path fill="#ad9e69" d="M141 187h17v3h-17zm46-20h15v3h-15zm-13-12h11v2h-11z"/>
-  <path fill="#5b4037" d="M143 167h12v3h3v9h-15zm46-18h11v2h3v8h-14z"/>
-  <path fill="#f7bf93" d="M145 171h9v8h-9zm46-19h9v8h-9z"/>
-  <path fill="#dc7051" d="M142 179h15v7h-15z"/>
-  <path fill="#5f92b9" d="M189 160h13v6h-13z"/>
-  <path fill="#4c534c" d="M144 185h4v4h-4zm8 0h4v4h-4zm37-20h4v3h-4zm8 0h4v3h-4z"/>
-  <path fill="#f4ce68" d="M142 168h13v2h-13zm45-21h13v3h-13z"/>
   <path fill="#528f61" d="M18 198h4v8h-4zm-4 3h12v3H14zm46-38h3v6h-3zm-4 3h11v3H56zm151 29h3v8h-3zm-3 3h10v3h-10zm24-23h3v6h-3zm-3 2h9v3h-9zm132 13h3v6h-3zm-3 2h9v3h-9zm-9-61h4v6h-4zm-4 3h10v3h-10z"/>
   <path fill="#ffdb81" d="M8 194h4v4H8zm14-4h4v4h-4zm40-37h4v4h-4zm144 37h4v4h-4zm23-17h3v3h-3zm130 16h4v4h-4zm-37-64h3v3h-3z"/>
   <path fill="#f0a0aa" d="M11 190h3v3h-3zm52-40h3v3h-3zm113 50h4v4h-4zm43-23h3v3h-3zm144 9h3v3h-3zm-21-56h3v3h-3z"/>

@@ -1,3 +1,5 @@
+import './pixels.mjs';
+import { release } from './release.mjs';
 import { MAX_CAREER_INTERESTS } from './content.mjs';
 import { addPlayer, DEFAULTS, newRoom, profileFor, selectChoice, setPlayerInterests, stateFor, teacherAction, tick } from './game.mjs';
 import { deltaText, escapeHtml as h, icon } from './ui.mjs';
@@ -10,6 +12,17 @@ const dialog = document.querySelector('#dialog');
 const toast = document.querySelector('#toast');
 const storedSession = '100nyeon.session';
 const lastKey = (role) => `100nyeon.last.${role}`;
+try {
+  const version = String(release || 'pixel-v1');
+  if (localStorage.getItem('100nyeon.release') !== version) {
+    for (const role of ['host', 'player']) localStorage.removeItem(lastKey(role));
+    localStorage.setItem('100nyeon.release', version);
+  }
+  if (sessionStorage.getItem('100nyeon.release') !== version) {
+    sessionStorage.removeItem(storedSession);
+    sessionStorage.setItem('100nyeon.release', version);
+  }
+} catch { /* Storage may be disabled in a private tab. */ }
 const playSections = ['.notice', '.room-hero', '.play-stats', '.play-navigation', '.story-panel'];
 const ROOM_POLL_INTERVAL = 4000;
 

@@ -1,7 +1,7 @@
 import { GameError } from '../public/game.mjs';
 import { RETENTION, ROOM_LIMIT } from './game-api.mjs';
 
-export function postgresRooms(pool) {
+export function postgresRooms(pool, release = 0) {
   let initialized;
 
   async function transaction(work) {
@@ -38,6 +38,20 @@ export function postgresRooms(pool) {
         count integer NOT NULL,
         until_at bigint NOT NULL
       )`);
+      // Serialize first requests across cold starts. A stale deployment cannot
+      // roll the marker back and erase rooms from a more recent build.
+      if (Number.isSafeInteger(release) && release > 0) {
+        await client.query(`CREATE TABLE IF NOT EXISTS year100_release (
+          singleton boolean PRIMARY KEY CHECK (singleton),
+          built_at bigint NOT NULL
+        )`);
+        const marker = await client.query(`
+          INSERT INTO year100_release (singleton, built_at) VALUES (true, $1)
+          ON CONFLICT (singleton) DO UPDATE SET built_at = EXCLUDED.built_at
+          WHERE year100_release.built_at < EXCLUDED.built_at
+          RETURNING built_at`, [release]);
+        if (marker.rowCount) await client.query('DELETE FROM year100_rooms');
+      }
     }).catch((error) => {
       initialized = undefined;
       throw error;

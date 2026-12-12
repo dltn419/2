@@ -157,9 +157,10 @@ export function portrait(index, sex, age=22, look={}, mini=false) {
     ${mini ? backHair : ''}
     ${[11,69].map(x=>oval(x,53,7,8,skin,ink)).join('')}
     ${p('M11 44Q11 16 40 17Q69 16 69 46V54C69 83 11 83 11 54Z',skin)}
+    ${p('M13 52Q16 73 43 72Q66 69 68 53C67 84 10 81 13 52Z','#a8563a55','none')}
     ${p('M13 48Q23 45 38 33Q55 46 67 45V30H14Z','#a8563a40','none')}
     ${p(baby?'M10 46Q4 14 34 8Q64 4 70 44Q58 25 43 25Q54 35 39 38Q42 30 32 26Q18 30 10 46Z':fringe,locks)}
-    ${p('M17 25Q22 17 31 16M37 14l4-1','none','#ffffff32',4)}
+    ${p('M17 25Q22 17 31 16M37 14l4-1M54 19l5 4','none','#ffffff32',4)}
     ${baby&&sex==="female"?p("M54 19l9 7m-12-4 9 7","none",gold,3):""}
     ${long?p('M10 40L15 36L14 61Q8 56 10 40M70 40L65 36L66 61Q72 56 70 40',locks)+p('M56 27l7 6m-10-3 7 6','none',gold,2.5):''}
     ${[26,54].map(x=>`<g transform="translate(${x} 51)">
@@ -171,7 +172,7 @@ export function portrait(index, sex, age=22, look={}, mini=false) {
     ${glasses?p('M36 51q4-3 8 0'):''}
     ${p('M35 62Q40 68 45 62','none','#773e38',2.2)}
     ${headwear(s,color)}`;
-  return `<svg class="life-figure" preserveAspectRatio="xMidYMax meet" viewBox="${mini?'0 0 80 83':'-6 -5 92 146'}" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+  return `<pixel-art class="life-figure" ${mini?"mini":""} aria-hidden="true"><svg preserveAspectRatio="xMidYMax meet" viewBox="${mini?'0 0 80 83':'-6 -5 92 146'}" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
     ${mini?face:`
     <g transform="translate(0 ${top-75})"><g class="life-head">${backHair}</g></g>
     ${oval(40,133,34,5,'#312c4d38')}
@@ -180,7 +181,7 @@ export function portrait(index, sex, age=22, look={}, mini=false) {
     ${[19,42].map(x=>rect(x,123,19,10,ink,5)+rect(x,127,19,4,milk)).join('')}
     ${s==='pack'?rect(9,75,62,33,'#df673c',9):''}
     ${p('M19 109L20 93L16 104L5 100Q10 68 31 68H49Q70 68 75 100L64 104L60 93L61 109Z',bib?milk:color)}
-    ${p('M21 103Q43 109 59 98V108H21Z','#31295326','none')}
+    ${p('M21 103Q43 109 59 98V108H21ZM16 86L16 100L8 98ZM60 85L67 102L62 101Z','#31295326','none')}
     ${bib?p('M24 72L30 71V83H50V71L56 72L59 109H21Z',color)+rect(30,91,20,11,'#ffffff42'):''}
     ${suit?p('M26 71L40 98L54 71Z',milk)+p('M36 75H44L42 79L44 88L40 95L36 88L38 79Z',s==='school'?'#ad3841':'#437b96','none'):''}
     ${s==='doctor'?p('M24 74V88Q30 99 35 88V81M53 74L57 93','none','#344358',3)+oval(56,94,5,5,'#8cc4cf',ink):''}
@@ -196,7 +197,7 @@ export function portrait(index, sex, age=22, look={}, mini=false) {
     ${oval(prop?61:69,104,6.5,6.5,skin,ink)}
     </g>
     <g transform="translate(0 ${top-75})"><g class="life-head">${face}</g></g>`}
-  </svg>`;
+  </svg></pixel-art>`;
 }
 
 const repeat = (n, fn) => Array.from({length:n}, (_,i)=>fn(i)).join('');
@@ -241,7 +242,7 @@ export function landscape({room}) {
     rect(60,14,5,85,milk)+rect(11,54,104,4,milk)+rect(1,97,122,7,'#aa7959')+
     p('M12 14h85l-127 175h-95Z','#fff9cb40','none')+at(42,109,props.sprout,2.4)+at(236,50,furniture(room));
   const concert=rect(-260,0,880,200,'#362957')+repeat(7,i=>p(`M${i*78-37} 0l-64 177h128Z`,i%2?'#f995d838':'#85dcff36','none'))+repeat(25,i=>oval(i*17,(i*31)%142,2,2,milk))+rect(-260,156,880,44,'#725687')+rect(-260,166,880,3,'#ffd6eb');
-  return `<svg class="life-world" viewBox="0 0 360 200" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+  return `<pixel-art class="life-world" aria-hidden="true"><svg viewBox="0 0 360 200" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
     <defs><linearGradient id="life-sky" x2="0" y2="1"><stop stop-color="${dusk?'#e88a80':'#87cee8'}"/><stop offset="1" stop-color="${dusk?'#ffdc92':'#fff9d8'}"/></linearGradient></defs>
-    ${stage?concert:outside?scenery:indoor}</svg>`;
+    ${stage?concert:outside?scenery:indoor}</svg></pixel-art>`;
 }

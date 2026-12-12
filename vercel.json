@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "outputDirectory": "public",
-  "buildCommand": "",
+  "buildCommand": "node prepare.mjs",
   "rewrites": [
     { "source": "/api/:path*", "destination": "/api/index?__game_path=:path*" }
   ],

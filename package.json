@@ -10,10 +10,12 @@
   "scripts": {
     "dev": "node server.mjs",
     "start": "node server.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "postinstall": "node prepare.mjs"
   },
   "dependencies": {
     "@vercel/functions": "^3.11.0",
+    "galmuri": "2.40.3",
     "pg": "^8.23.1",
     "uqr": "0.1.3"
   }
