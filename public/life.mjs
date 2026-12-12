@@ -1,3 +1,4 @@
+import { variedDate } from './chapters.mjs';
 import { CAREER_CREDENTIALS, CAREER_GROWTH, CAREERS, HABITS, STATS, isStartingCareer, pick } from './content.mjs';
 import { finishCare, illnessCare } from './health.mjs';
 import { recordWorkStory } from './work-stories.mjs';
@@ -998,18 +999,38 @@ function laterLife(life, path) {
     if (age < retirementAge(life.career)) return retirementScene(life, false);
   }
   if ([52, 62, 72, 80, 88].includes(age)) {
+    const plans = {
+      62: ['앞으로의 하루를 바꾼다면?', '운동 교실 등록하기', '집에 취미 공간 만들기', '익숙한 일과 이어가기'],
+      72: ['내 발에 맞는 생활', '맞춤 운동 지도 받기', '문턱 없애고 손잡이 달기', '집에서 가볍게 몸 풀기'],
+      80: ['아침을 더 편하게', '정기 건강 관리 신청하기', '욕실 바닥 새로 깔기', '여유 있게 하루 시작하기'],
+      88: ['내게 맞는 도움 고르기', '방문 건강 관리 받기', '침대와 의자 높이 맞추기', '지금 방식대로 지내기'],
+    };
+    const [headline, health, home, pause] = plans[age] ?? ['앞으로의 생활에 투자할까?', '건강 관리에 투자하기', '생활 공간 정비하기', '지금 생활 유지하기'];
     const senior = age >= 72;
     const cost = age >= 80 ? 18 : age >= 62 ? 12 : 8;
-    return scene(senior ? '노후를 더 편안하게 보내려면' : '앞으로의 생활에 투자할까?',
+    return scene(headline,
       '살기 편한 환경과 건강에 돈을 쓸 수도 있고 지금처럼 지낼 수도 있어요.', [
-        pick('age-health', '건강 관리에 투자하기',
+        pick('age-health', health,
           '검진과 관리를 받으며 몸을 돌봐요.', 'heart', { money: -cost, health: senior ? 10 : 7, joy: 2 }),
-        pick('age-comfort', senior ? '집을 안전하게 고치기' : '생활 공간 정비하기',
+        pick('age-comfort', home,
           '더 편안하게 살 수 있도록 환경을 바꿔요.', 'house', { money: -Math.max(5, cost - 4), joy: 7, health: 3 }),
-        rest('지금 생활 유지하기', '큰돈을 쓰지 않고 무리하지 않아요.', { health: 2, joy: 1 }),
+        rest(pause, '큰돈을 쓰지 않고 무리하지 않아요.', { health: 2, joy: 1 }),
       ]);
   }
-  if ([70, 82, 93].includes(age)) {
+  if (age === 82 || age === 93) {
+    const memory = life.history?.findLast(h=>['memory-share','memory-note'].includes(h.choiceId));
+    const prompt = memory ? memory.decisionAge+'살에 고른 ‘'+memory.title+'’이 떠올랐어요. ' : '';
+    const shared = memory?.choiceId === 'memory-share';
+    return scene(age === 82 ? '마을 기록관에서 온 전화' : '다음 세대에게 남길 한 가지',
+      prompt+(age === 82 ? '기록관에서 내 삶의 한 장면을 찾고 있어요.' : '어린 친구들이 내 인생에서 제일 궁금한 일을 써 왔어요.'), [
+        pick('memory-note', age === 93 ? '내 인생을 네 컷으로 그리기' : shared ? '함께 나눈 이야기 글로 옮기기' : '기억에 남은 하루를 녹음하기',
+          '내가 기억하는 장면을 내 방식으로 남겨요.', 'spark', { art: 5, joy: 4 }),
+        pick('memory-share', age === 93 ? '아이들의 질문에 직접 답하기' : shared ? '그날 함께한 사람과 인터뷰하기' : '소중한 기록을 기증하기',
+          '다른 사람들과 그 시절을 나눠요.', 'link', { bond: 5, joy: 3 }),
+        rest(age === 93 ? '가장 좋은 추억 하나 떠올리기' : '내 기록은 간직하기', '나만 알고 싶은 이야기도 있어요.'),
+      ]);
+  }
+  if (age === 70) {
     const first = path.dreams.find((entry) => entry.field !== 'explore');
     const detail = first ? `공책에 ${first.age}살의 꿈 ‘${fieldLabel(first.field)}’이 적혀 있어요.`
       : '서랍에서 오래된 공책이 나왔어요.';
@@ -1240,7 +1261,7 @@ export function bonusScene(life, done) {
     return { ...investmentOffer(life), key: 'investment', fallback: 'rest' };
   }
   if (path.partner !== null && path.married === null && !done.includes('dating')) {
-    return { ...dateActivities(life), key: 'dating', fallback: 'date-alone' };
+    return { ...variedDate(life, dateActivities(life)), key: 'dating', fallback: 'date-alone' };
   }
   const license = degreesOf(path).findLast(({ kind, age: graduatedAt }) =>
     LICENSES[kind] && !Number.isInteger(path[LICENSES[kind].record]) &&

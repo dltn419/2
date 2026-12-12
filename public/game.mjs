@@ -1,5 +1,6 @@
+import { adultScene, chapterScene } from './chapters.mjs';
 import {
-  AVATARS, CAREERS, IDLE, LIFE_EVENTS, MAX_CAREER_INTERESTS, OPPORTUNITIES, SPIRIT_SCENES, STAGES, STATS, STORIES,
+  AVATARS, CAREERS, IDLE, LIFE_EVENTS, MAX_CAREER_INTERESTS, SPIRIT_SCENES, STAGES, STATS, STORIES,
   isStartingCareer, pick, spiritChoices,
 } from './content.mjs';
 import {
@@ -226,14 +227,12 @@ function findChoice(entry, choice) {
 }
 
 function everydayScene(room, life) {
+  const seed = hash(`${room.seed}:${life.path.romanceSeed}:${life.generation}`);
+  if (life.age >= 60) return chapterScene(life, seed);
   const stage = stageAt(life.age) - 2;
   const deck = STORIES[stage];
-  const offset = hash(`${room.seed}:${stage}`);
-  const entry = deck[(life.age + offset) % deck.length];
-  const available = OPPORTUNITIES[stage];
-  if (!available.length) return entry;
-  const offer = available[(life.age + hash(`${room.seed}:offer:${stage}`)) % available.length];
-  return { ...entry, choices: [...entry.choices, { ...offer, opportunity: true }] };
+  const original = deck[(life.age + hash(`${room.seed}:${stage}`)) % deck.length];
+  return adultScene(life, seed, stage, original);
 }
 
 function applyEffects(life, effects) {
@@ -272,6 +271,11 @@ function recordChoice(player, year, option, age, changes, text, type, raise) {
     year, age: player.life.age, decisionAge: age, title: option.title,
     line: option.narration ?? option.detail, changes, text, type,
   };
+  result.choiceId = option.id;
+  if (option.chapter) {
+    result.chapter = option.chapter;
+    if (option.continuation) result.continuation = true;
+  }
   if (raise) result.raise = raise;
   if (option.action?.kind === 'work-story') {
     const { career, record } = option.action.value;
