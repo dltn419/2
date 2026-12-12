@@ -4,8 +4,9 @@ import { CAREERS, CAREER_PROMOTIONS, LEGACY_PERFORMANCE_PROMOTIONS } from '../pu
 import { addPlayer, newRoom, selectChoice, stateFor, teacherAction, updateRoomRules } from '../public/game.mjs';
 import { careerPay, newPath, yearlySources } from '../public/life.mjs';
 import { gameMenuView, roomView } from '../public/views.mjs';
+import { roundMoney } from '../public/units.mjs';
 
-const BASE_STATS = { money: 100, health: 75, learning: 70, bond: 75, art: 75, joy: 65 };
+const BASE_STATS = { money: 100, health: 75, learning: 70, bond: 75, art: 75, tech: 70, sport: 70, joy: 65 };
 const formerBonusCareers = ['farmer', 'studio', 'sales', 'creator', 'shop', 'athlete'];
 function life(career, age = 38, years = 10) {
   const path = newPath('female');
@@ -71,6 +72,7 @@ test('성과 난수 없이 정해진 연봉이 실제 한 해 진행에 반영�
   player.life.career = 'farmer';
   player.life.path.workYears.farmer = 10;
   player.life.stats.money = 150;
+  player.life.stats.tech = 55;
   teacherAction(room, 'start', {}, 1000);
   const before = player.life.stats.money;
   const salary = careerPay(player.life).total;
@@ -81,13 +83,15 @@ test('성과 난수 없이 정해진 연봉이 실제 한 해 진행에 반영�
   selectChoice(room,'hero',{round:offer.turn.number,scene:'time',choice:'time-free'},1000);
   const scene = stateFor(room, 'hero').me.scene;
   assert.equal(scene.key, 'year');
-  assert.equal(scene.base.money, salary);
+  assert.equal(salary, 7);
+  const net = roundMoney(salary - 0.76 - 1.44); // 연봉에서 보험료·세금과 한 해 생활비를 뺍니다.
+  assert.equal(roundMoney(scene.base.money), net);
   assert.doesNotMatch(roomView({ role: 'player' }, stateFor(room, 'hero'), { pane: 'play', rank: 'money' }),
     /농작물 수확 보너스/);
   const option = scene.choices.find(({ id }) => id === 'rest');
   assert.ok(option);
   selectChoice(room, 'hero', { round: stateFor(room, 'hero').turn.number, scene: 'year', choice: 'rest' }, 1000);
-  assert.equal(player.life.stats.money - before, salary);
+  assert.equal(roundMoney(player.life.stats.money - before), net);
 });
 
 test('은퇴나 군 복무 중에는 해당 직업의 정규 수입도 발생하지 않는다', () => {

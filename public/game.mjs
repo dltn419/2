@@ -1,4 +1,9 @@
-import { observation } from './variety.mjs';
+import { activity } from './activities.mjs';
+import { economicOpportunity, priceChoice } from './economy.mjs';
+import { rememberTraits, specialOpportunity, traitBonus } from './traits.mjs';
+import { ABILITIES, MONEY_SCALE, roundMoney, roundScore, statText } from './units.mjs';
+import { meanJoy, pacedEffect, statusOpportunity, updateState } from './wellbeing.mjs';
+import { observation, signature } from './variety.mjs';
 import { pursue } from './hobbies.mjs';
 import { everydayResult, momentText } from './results.mjs';
 import { addMemories } from './memories.mjs';
@@ -8,20 +13,20 @@ import {
   isStartingCareer, pick, spiritChoices,
 } from './content.mjs';
 import {
-  SEXES, advancePath, annualScene, applyPath, bonusScene, careerPay, careerStatMinimum, creditWorkYear,
+  SEXES, advancePath, annualScene, applyPath, bonusScene, careerInterestGoals, careerPay, careerStatMinimum, creditWorkYear,
   assets, keepsake, familyDream, farewell, newPath, pathOf, restoreWorkYears, retirementAge, settleIdolCareer, updateLifePath, upgradeLifePath, yearlySources,
 } from './life.mjs';
 import { fallIll, illnessDeathRisk, settleHealth } from './health.mjs';
 import { workStory } from './work-stories.mjs';
 
 export const CAPACITY = 20;
-export const RULE_VERSION = 11;
+export const RULE_VERSION = 12;
 export const DEFAULTS = { years: 1, seconds: 0, maxAge: 100, pace: 'personal' };
 const EXTRA_SECONDS = 12;
 export const PASS = { id: 'pass', title: '이번에는 기다리기', detail: '잠시 쉬며 친구들의 이야기를 지켜봐요.', effect: {} };
 export const MODES = { alive: '살아가는 중', fork: '다음 길 고르기', spirit: '영혼으로 관전' };
 export const RANKS = [...Object.keys(STATS), 'age'];
-const INITIAL_STATS = { health: 62, learning: 8, money: 12, joy: 48, art: 7, bond: 10 };
+const INITIAL_STATS = { health: 72, joy: 55, learning: 8, art: 7, tech: 6, bond: 10, sport: 8, money: 1.2 };
 
 export class GameError extends Error {
   constructor(message, status = 409) {
@@ -59,7 +64,7 @@ export function nickname(value, maximum = 14) {
 function newLife(generation, sex, parent, seed = 0) {
   const stats = { ...INITIAL_STATS };
   if (parent) {
-    stats.money += Math.min(30, Math.floor(Math.max(0, parent.stats.money ?? 0) * 0.15));
+    stats.money = roundMoney(stats.money + Math.min(30, Math.max(0, parent.stats.money ?? 0) * 0.15));
     stats.bond += Math.min(8, Math.floor(Math.max(0, parent.stats.bond ?? 0) / 12));
   }
   const path = newPath(sex);
@@ -144,7 +149,42 @@ function sumEffects(...effects) {
   for (const effect of effects) {
     for (const [stat, delta] of Object.entries(effect)) total[stat] = (total[stat] ?? 0) + delta;
   }
+  for (const stat of Object.keys(total)) total[stat] = (stat === 'money' ? roundMoney : roundScore)(total[stat]);
   return total;
+}
+
+// A suggestion is one of the existing hobbies, never an extra turn or a new
+// gate. A change of interests can only move a card between the menu and the page.
+function suggestPractice(player, choices, hobbies) {
+  const { life, interests } = player;
+  if (!interests?.length || !hobbies.length || life.path.retired !== null) return;
+  const goals = careerInterestGoals(life,interests).filter(g=>!g.closed && !g.active);
+  if (!goals.length) return;
+  const seen = new Set(life.history.flatMap(h=>h.page?.offers ?? []));
+  const current = choices.findIndex(c=>c.hobby);
+  const open = [...choices,...hobbies].filter(c=>!c.locked && c.id!=='rest' && (!c.hobby || !seen.has(c.id)));
+  for (let i=0; i<goals.length; i++) {
+    const goal = goals[(life.age + i) % goals.length];
+    const missing = checks => checks.filter(c=>!c.met && ABILITIES.includes(c.id));
+    const targets = missing(goal.preparation ?? []);
+    if (!targets.length) targets.push(...missing(goal.checks));
+    targets.sort((a,b)=>(b.required-b.current)-(a.required-a.current));
+    for (const {id,label} of targets) {
+      const best = open.filter(c=>c.effect[id]>0)
+        .sort((a,b)=>(b.effect[id] - a.effect[id]) || Number(b.continuation ?? false)-Number(a.continuation ?? false))[0];
+      if (!best) continue;
+      // Keep an equally useful school or story choice in place.
+      const main = choices.find(c=>!c.locked && c.effect[id] >= best.effect[id] * 0.85);
+      const card = main ?? best;
+      if (!main && card.hobby && (current>=0 || (choices.length < 6 && life.age % 2 === 0))) {
+        hobbies.splice(hobbies.indexOf(card),1);
+        if (current >= 0) hobbies.unshift(...choices.splice(current,1,card));
+        else choices.push(card);
+      }
+      card.goalNote = goal.title + ' 준비 · ' + label;
+      return;
+    }
+  }
 }
 
 function choicesFor(room, player) {
@@ -178,32 +218,47 @@ function choicesFor(room, player) {
   const yearly = yearlySources(life);
   const base = sumEffects(...yearly.map((source) => source.effect));
   let before = extra ? yearly : null;
-  const options = work ? [...work.choices, ...entry.choices] : entry.choices;
-  const evaluate = (option) => {
+  const options = work ? [...work.choices, ...entry.choices] : [...entry.choices];
+  const hobbies = [...(entry.hobbyMenu ?? [])];
+  const additional = !extra && !work && (economicOpportunity(life,entry,yearly) ??
+    specialOpportunity(life,entry) ?? statusOpportunity(life,entry));
+  if (additional) {
+    const i = options.findIndex(c=>c.hobby);
+    if (options.length >= 5 && i >= 0) hobbies.unshift(...options.splice(i,1));
+    options.push(additional);
+  }
+  const committed = extra ? 0 : Math.min(0, roundMoney((base.money ?? 0) -
+    (yearly.find(s=>s.id==='retirement-saving')?.effect.money ?? 0)));
+  const evaluate = (raw) => {
+    const adjusted = raw.talent || raw.economic || raw.id.startsWith('support-') ? raw :
+      traitBonus(life, activity(life,priceChoice(life,raw)));
+    const option = { ...adjusted, effect:pacedEffect(life, adjusted.effect) };
     const need = Object.fromEntries(Object.entries(option.need ?? {}).map(([stat, minimum]) =>
       [stat, careerStatMinimum(life, option.strictNeed ? null : option.career, stat, minimum)]));
-    for (const [stat, delta] of Object.entries(option.effect)) {
-      if (delta < 0) {
-        const yearlyLoss = extra ? 0 : Math.min(0, base[stat] ?? 0);
-        need[stat] = Math.max(need[stat] ?? 1, 1 - delta - yearlyLoss);
-      }
+    if (option.effect.money < 0) {
+      need.money = Math.max(need.money ?? 0,roundMoney(-option.effect.money - committed));
     }
     const conditions = [...(option.conditions ?? []), ...Object.entries(need).map(([stat, minimum]) => ({
-      label: `${STATS[stat].label} ${minimum}${STATS[stat].unit ?? '점'}`,
+      label: `${STATS[stat].label} ${statText(stat,minimum)}`,
       met: life.stats[stat] >= minimum,
     }))];
     const locked = [option.locked, ...conditions.filter((condition) => !condition.met).map((condition) => `${condition.label} 필요`)]
       .filter(Boolean).join(' · ');
     const recovery = !extra && life.stats.health>=90 && option.effect.health>1 && option.id==='rest';
-    const card = { ...option, narration:option.narration || option.after || everydayResult(option,life) || outcome(option,life), ...(recovery && {effect:{...option.effect,health:Math.ceil(option.effect.health/2)},detail:option.detail+' (체력 90 이상은 회복량 절반)'}), locked, ...(option.conditions ? { conditions } : {}) };
+    const card = { ...option, narration:option.narration || option.after || everydayResult(option,life) || outcome(option,life), ...(recovery && {effect:{...option.effect,health:Math.ceil(option.effect.health/2)},detail:option.detail+' (건강 90 이상은 회복량 절반)'}), locked, ...(option.conditions ? { conditions } : {}) };
     const changesYearly = option.habit || option.career || YEARLY_ACTIONS.has(option.action?.kind);
+    if (raw.chapter) Object.defineProperty(card, 'originalPair', { value: signature(raw) });
     if (!changesYearly) return card;
     before ??= projectedSources(life, null, false);
-    return { ...card, recurring: choiceSources(life, option, Boolean(extra), before) };
+    card.recurring = choiceSources(life,option,Boolean(extra),before);
+    return card;
   };
   let choices = options.map(evaluate);
-  const hobbyMenu=(entry.hobbyMenu??[]).map(evaluate);
-  // A player on their last coin must have a visible alternative to resting.
+  const hobbyMenu=hobbies.map(evaluate);
+  if (!extra && !work && (life.age < 19 || entry.episode || life.path.program)) {
+    suggestPractice(player,choices,hobbyMenu);
+  }
+  // Always leave a visible alternative to resting when funds run out.
   if(entry.episode && !choices.some(c=>!c.locked && c.id!=='rest')){
     const local=smallRole(entry.episode);
     if(local) choices.push(evaluate(local));
@@ -264,10 +319,10 @@ function applyEffects(life, effects) {
   const changes = {};
   for (const [stat, delta] of Object.entries(effects)) {
     const before = life.stats[stat];
-    life.stats[stat] = stat === 'money' ? Math.round(Math.max(1, before + delta) * 100) / 100 :
-      Math.max(1, before + delta);
-    if (life.stats[stat] !== before) changes[stat] = stat === 'money'
-      ? Math.round((life.stats[stat] - before) * 100) / 100 : life.stats[stat] - before;
+    const round = stat === 'money' ? roundMoney : roundScore;
+    const max = stat === 'money' ? Infinity : 100;
+    life.stats[stat] = round(Math.max(0, Math.min(max, before + delta)));
+    if (life.stats[stat] !== before) changes[stat] = round(life.stats[stat] - before);
   }
   return changes;
 }
@@ -297,6 +352,10 @@ function recordChoice(player, year, option, age, changes, text, type, raise) {
     line: option.narration ?? option.detail, changes, text, type,
   };
   result.choiceId = option.id;
+  if (option.notice) {
+    result.notice = option.notice;
+    result.text = [text, option.notice].filter(Boolean).join(' ');
+  }
   if (option.hobby) result.hobby=option.hobby.name;
   if (option.page) result.page=option.page;
   if (option.duty) result.duty=option.duty;
@@ -326,6 +385,7 @@ function addBonus(player, year, entry, option) {
       ])];
     }
   }
+  const notice = [rememberTraits(life,option,true),updateState(life,option,true)].filter(Boolean).join(' ');
   const changes = applyEffects(life, option.effect);
   const affectionBefore = pathOf(life).romance?.affection;
   const text = applyDecision(life, life.age, option);
@@ -334,7 +394,7 @@ function addBonus(player, year, entry, option) {
     changes.affection = affectionAfter - (affectionBefore ?? 0);
   }
   player.bonuses.push(entry.key);
-  recordChoice(player, year, {...option,page:observation(entry,option)}, life.age, changes, text, 'bonus');
+  recordChoice(player, year, {...option,notice,page:observation(entry,option)}, life.age, changes, text, 'bonus');
 }
 
 function oldAgeEnding(age, maxAge, roll) {
@@ -352,27 +412,31 @@ function changeLife(room, player, year, option, entry) {
   const moment=(chance >>> 8) % LIFE_EVENTS.length;
   const event = !option.action && age >= 7 && chance % 7 === 0 ? LIFE_EVENTS[moment] : null;
   if(event) (option.page??={}).moment=moment;
-  const sources = yearlySources(life);
+  const sources = entry.yearly;
+  option.notice = [rememberTraits(life,option),updateState(life,option,false)].filter(Boolean).join(' ');
   const salary = sources.find(({ id }) => id === `job-${life.career}`)?.effect.money ?? 0;
   const savings = sources.find(({ id }) => id === 'retirement-saving');
-  const ordinaryEffects = sumEffects(option.effect, event?.effect ?? {},
+  const ordinaryEffects = sumEffects(option.effect, pacedEffect(life,event?.effect ?? {}),
     ...sources.filter(({ id }) => id !== 'retirement-saving').map((source) => source.effect));
   // 실제로 낼 수 있는 자금만 적립해 부족한 해에 공짜 저축이 생기지 않게 합니다.
-  const deposit = savings ? Math.min(-savings.effect.money,
-    Math.floor(Math.max(0, life.stats.money + (ordinaryEffects.money ?? 0) - 1))) : 0;
+  const deposit = savings ? Math.min(savings.target ?? -savings.effect.money,
+    roundMoney(Math.max(0, life.stats.money + (ordinaryEffects.money ?? 0)))) : 0;
   const effects = deposit ? { ...ordinaryEffects, money: (ordinaryEffects.money ?? 0) - deposit } : ordinaryEffects;
   const changes = applyEffects(life, effects);
+  life.path.joySum = roundScore((life.path.joySum ?? 0) + life.stats.joy);
+  life.path.joyYears = (life.path.joyYears ?? 0) + 1;
   // 올해 만기 지급은 매년 정산 과정에서 단 한 번만 반영합니다.
   for (const investment of life.path.investments ?? []) {
     if (!investment.settledAt && age >= investment.maturityAge) investment.settledAt = age;
   }
-  if (life.path.savings && life.path.retired === null) {
+  if (life.path.savings && !life.path.savings.payoutMode && life.path.retired === null) {
     const account = life.path.savings;
-    const balance = Math.floor(Math.max(0, account.balance ?? 0));
+    const balance = roundMoney(Math.max(0, account.balance ?? 0));
     const rate = account.interestRate ?? 0.04;
     const accrued = Math.round((balance + (account.remainder ?? 0)) * (1 + rate) * 1e6)/1e6;
-    account.balance = Math.floor(accrued) + deposit;
-    account.remainder = accrued - Math.floor(accrued);
+    const settled = Math.floor(accrued * MONEY_SCALE + 1e-8) / MONEY_SCALE;
+    account.balance = roundMoney(settled + deposit);
+    account.remainder = Math.max(0, accrued - settled);
   }
   // 연습생은 수입이 없어도 실제로 연습한 연수가 누적되어야 데뷔 심사가 열립니다.
   if (salary || (life.career === 'idol' && life.path.service?.status !== 'serving')) creditWorkYear(life);
@@ -388,8 +452,9 @@ function changeLife(room, player, year, option, entry) {
   life.age += 1;
   const disbandNote = settleIdolCareer(life, hash(`${randomKey}:idol-group-renewal`) % 100);
   const grant=life.path.grants?.find(g=>g.at===age);
-  const notice=grant && (grant.won?grant.name+' 활동 지원금 6코인을 받았어요.':grant.name+' 지원금 심사에서 아쉽게 떨어졌어요.');
-  const memories = [decision, notice, after, event && momentText(event,moment,life), advancePath(life), disbandNote];
+  const notice=grant && (grant.won?grant.name+' 활동 지원금 150만원을 받았어요.':grant.name+' 지원금 심사에서 아쉽게 떨어졌어요.');
+  if (notice) option.notice = [notice, option.notice].filter(Boolean).join(' ');
+  const memories = [decision, after, event && momentText(event,moment,life), advancePath(life), disbandNote];
   if (diedFromIllness || oldAgeEnding(life.age, room.settings.maxAge, hash(`${randomKey}:ending`) % 100)) {
     const ending = diedFromIllness ? '큰 병으로 삶을 마쳤어요.' : '삶의 마지막 장을 덮었어요.';
     const note = `${life.age}살에 ${ending} ${farewell(life,option)}`;
@@ -500,6 +565,14 @@ export function updateRoomRules(room, now) {
     for (const life of [...player.archives, player.life]) {
       if (previous < 3) updateLifePath(life);
       restoreWorkYears(life);
+      if (previous < 12) {
+        life.path = { ...newPath(), ...life.path };
+        life.stats = { ...INITIAL_STATS, ...life.stats };
+        for (const stat of Object.keys(STATS)) {
+          const value = life.stats[stat];
+          life.stats[stat] = stat === 'money' ? roundMoney(Math.max(0,value)) : roundScore(Math.min(100,Math.max(0,value)));
+        }
+      }
       if (previous < 10) upgradeLifePath(life, hash(`${room.seed}:${player.id}:${life.generation}`));
     }
   }
@@ -707,7 +780,7 @@ function rankings(players, summaries) {
     const rows = histories.map(({ profile, lives }) => {
       let value = -1, generation = 1;
       for (const life of lives) {
-        const score = stat === 'age' ? life.age : stat==='money' ? assets(life).total : life.stats[stat];
+        const score = stat === 'age' ? life.age : stat==='money' ? assets(life).total : stat === 'joy' ? meanJoy(life) : life.stats[stat];
         if (score >= value) { value = score; generation = life.generation; }
       }
       return { ...profile, value, generation };

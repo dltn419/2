@@ -60,8 +60,9 @@ test('결혼은 애정·비용 조건을 확인하고 배우자 수입과 생활
   life.path.romance = { name: '철수', ageOffset: 1, career: 'nurse', metAge: 25, affection: 60 };
   choose(room, 'date-walk');
   const blocked = view(room).me.scene.choices.find((item) => item.id === 'marry');
-  assert.match(blocked.locked, /애정 65점 이상/);
-  assert.equal(blocked.effect.money, -20);
+  assert.match(blocked.locked, /애정이 다정함 이상/);
+  assert.equal(blocked.effect.money, -3);
+  assert.match(blocked.detail, /1,500만원/);
   choose(room, 'keep-dating');
   assert.equal(life.path.married, null);
   life.age = 32;
@@ -73,7 +74,7 @@ test('결혼은 애정·비용 조건을 확인하고 배우자 수입과 생활
   assert.equal(life.path.married, 32);
   const yearly = yearlySources(life);
   assert.ok(yearly.some((item) => item.id === 'spouse-income' && item.effect.money >= 1));
-  assert.ok(yearly.some((item) => item.id === 'household' && item.effect.money === -2));
+  assert.ok(yearly.some((item) => item.id === 'household' && item.effect.money === -1.6));
 });
 
 test('취업 후 저축 옵션, 실제 적립, 은퇴 후 정확히 10년 수령과 세금', () => {
@@ -90,19 +91,20 @@ test('취업 후 저축 옵션, 실제 적립, 은퇴 후 정확히 10년 수령
   assert.equal(life.path.savings.balance, 4);
   life.stats.money = 1;
   annual(room);
-  assert.equal(life.stats.money, 1);
-  assert.equal(life.path.savings.balance, 7, '매장 직원 연봉이 3코인이므로 4코인 잔액의 4% 이자를 버리고 납부 가능한 3코인 적립');
+  assert.equal(life.stats.money, 0);
+  assert.equal(life.path.savings.balance, 6.51,
+    '기존 2,000만원과 이자 80만원에 보유액 500만원, 급여 1,500만원에서 공제 105만원과 생활비 720만원을 뺀 1,175만원만 추가 적립');
   life.path.savings.balance = 85;
   life.path.retired = 60;
   life.age = 61;
-  assert.equal(retirementPayout(life.path.savings), 8);
-  assert.equal(retirementTax(life.path.savings), 5);
+  assert.equal(retirementPayout(life.path.savings), 8.076);
+  assert.equal(retirementTax(life.path.savings), 4.25);
   assert.equal(view(room).me.scene.key, 'savings-payout');
   choose(room, 'savings-pension');
   assert.equal(life.path.savings.payoutMode, 'pension');
   for (let age = 61; age <= 70; age++) {
     life.age = age;
-    assert.equal(yearlySources(life).find(({ id }) => id === 'retirement-payout')?.effect.money, 8);
+    assert.equal(yearlySources(life).find(({ id }) => id === 'retirement-payout')?.effect.money, age <= 65 ? 8.076 : 8.074);
   }
   life.age = 71;
   assert.equal(yearlySources(life).find(({ id }) => id === 'retirement-payout'), undefined);

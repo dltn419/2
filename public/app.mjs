@@ -205,13 +205,11 @@ function highlightStats(before, after) {
   if (!before || !after || before.generation !== after.generation) return;
   for (const tile of main.querySelectorAll('.play-stats [data-stat]')) {
     const stat = tile.dataset.stat;
-    const delta = stat === 'affection'
-      ? (after.path?.romance?.affection ?? 0) - (before.path?.romance?.affection ?? 0)
-      : after.stats[stat] - before.stats[stat];
+    const delta = after.stats[stat] - before.stats[stat];
     if (!delta) continue;
     const badge = document.createElement('span');
     badge.className = 'stat-pop';
-    badge.textContent = deltaText(delta);
+    badge.textContent = deltaText(delta, stat);
     badge.setAttribute('aria-hidden', 'true');
     tile.dataset.change = delta > 0 ? 'gain' : 'loss';
     tile.append(badge);
@@ -389,7 +387,7 @@ function resetRoomConfirmation() {
 }
 
 function gameMenu(page) {
-  modal(state && state.phase !== 'lobby' ? '게임 메뉴' : '게임 안내', gameMenuView(page, state?.me?.life), 'game-menu-dialog');
+  modal(state && state.phase !== 'lobby' ? '게임 메뉴' : '게임 안내', gameMenuView(page, state?.me?.life, state?.me?.interests), 'game-menu-dialog');
   dialog.scrollTop = 0;
   dialog.querySelector('.menu-tabs [aria-pressed="true"]')?.focus({ preventScroll: true });
 }

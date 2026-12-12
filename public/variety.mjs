@@ -81,7 +81,7 @@ export function observation(entry,option) {
   if(topics.length) page.topics=topics;
   if(entry.episode){
     page.episode=entry.episode;
-    page.pair=cards.filter(c=>c.chapter===entry.episode && c.id!=='rest' && !c.opportunity).slice(0,2).map(signature);
+    page.pair=cards.filter(c=>c.chapter===entry.episode && c.id!=='rest' && !c.opportunity).slice(0,2).map(c=>c.originalPair ?? signature(c));
     if(entry.follow) page.follow=true;
     if(entry.sourceId) page.sourceId=entry.sourceId;
     if(entry.canDefer && (option.chapter!==entry.episode || option.id==='rest')) page.deferred=true;

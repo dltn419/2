@@ -1,7 +1,10 @@
 import { portrait } from './portrait.mjs';
 import { STATS } from './content.mjs';
+import { moneyText, statNumber, statText } from './units.mjs';
 
 const PATHS = {
+  tool: 'M9 1h3v1h-1v1h-1v2h2V4h1V3h1V2h1v5h-1v1h-1v1H9v1H8v1H7v1H6v1H5v1H4v1H1v-3h1v-1h1v-1h1V9h1V8h1V7h1V3h1V2h1zM2 12v2h2v-2z',
+  dumbbell: 'M2 3h2v2h2v2h4V5h2V3h2v3h2v4h-2v3h-2v-2h-2V9H6v2H4v2H2v-3H0V6h2z',
   sprout: 'M7 8h2v6H7zM2 2h3v1h2v2h1v4H5V8H3V6H2zm10 0h2v4h-1v2h-2v1H8V5h1V3h3zM5 13h6v2H5z',
   heart: 'M3 2h3v1h1v1h2V3h1V2h3v1h1v1h1v4h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H7v-1H6v-1H5v-1H4v-1H3V9H2V8H1V4h1V3h1z',
   book: 'M2 2h5v1h2V2h5v1h1v10H9v1H7v-1H1V3h1zm1 2v7h4V4zm6 0v7h4V4z',
@@ -43,36 +46,46 @@ export const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 })[char]);
 export const numeral = (number) => number.toLocaleString('ko-KR');
-export const deltaText = (delta) => `${delta > 0 ? '+' : '−'}${numeral(Math.abs(delta))}`;
-
-export function changes(effect = {}) {
-  return Object.entries(STATS).filter(([stat]) => effect[stat]).map(([stat, { label, color }]) => {
-    const change = effect[stat];
-    return `<span class="delta ${color}${change < 0 ? ' minus' : ''}">${label} ${deltaText(change)}</span>`;
-  }).join('') + (effect.affection ? `<span class="delta rose${effect.affection < 0 ? ' minus' : ''}">애정 ${deltaText(effect.affection)}</span>` : '');
-}
-
-const statMeter = (value, maximum) => {
-  const amount = Number.isFinite(value) ? Math.max(0, value) : 0;
-  const fill = Math.min(100, Math.round(amount / maximum * 100));
-  return `<span class="stat-meter" aria-hidden="true"><span class="stat-meter-fill" style="width:${fill}%"></span></span>`;
+export const deltaText = (delta, key) => {
+  const amount = Math.abs(delta);
+  return (delta > 0 ? '+' : '−') + (key === 'money' ? moneyText(amount) : numeral(statNumber(key, amount)));
 };
 
-export function statGrid(stats, romance = null) {
+// PostgreSQL JSONB may restore object keys in a different order. Keep results
+// stable across a submission, a refresh and another device reading the room.
+const statOrder = [...Object.keys(STATS), 'affection'];
+export function changes(effect = {}, keys = statOrder, targets = {}) {
+  return keys.map((stat) => {
+    const change = effect[stat];
+    if (!change) return '';
+    if (stat === 'affection') return `<span class="delta rose${change < 0 ? ' minus' : ''}">애정 ${change > 0 ? '↑' : '↓'}</span>`;
+    if (!STATS[stat] || !statNumber(stat, change)) return '';
+    const { label, color } = STATS[stat];
+    const target = change > 0 && targets[stat];
+    return `<span class="delta ${color}${change < 0 ? ' minus' : ''}">${target ? icon('flag') : ''}${label} ${deltaText(change, stat)}</span>`;
+  }).join('');
+}
+
+// Targets and meter scales are in the same units as the player-facing requirements.
+export function statGrid(stats, targets = {}, interactive = false) {
+  const tag = interactive ? 'button' : 'div';
   return `<div class="stat-grid">${Object.entries(STATS).map(([key, item]) => {
     const value = stats[key] ?? 0;
-    const maximum = key === 'money' ? 200 : 100;
-    return `<div class="stat-tile ${item.color}" data-stat="${key}">
-      <span class="stat-label">${icon(item.mark)} ${item.label}</span>
-      <strong>${numeral(value)} <small>${item.unit ?? '점'}</small></strong>
-      ${statMeter(value, maximum)}
-    </div>`;
+    const target = targets[key];
+    const maximum = item.max ?? Math.max(10000, target?.required ?? 0);
+    const percent = (amount) => Math.max(0, Math.min(100, Math.round(amount / maximum * 1000) / 10));
+    const fill = percent(statNumber(key, value));
+    const goal = target ? ` · ${target.title} 목표 ${numeral(target.required)}${target.unit}` : '';
+    const label = `${item.label} ${statText(key, value)}${goal}`;
+    return `<${tag} class="stat-tile ${item.color}${target ? ' targeted' : ''}" data-stat="${key}"
+      ${interactive ? `type="button" data-action="help" data-id="stats-${key}" data-focus="stats-${key}" aria-label="${escapeHtml(label)} · 키우는 법 보기"` : ''}>
+      <span class="stat-label">${icon(target ? 'flag' : item.mark)} ${item.label}</span>
+      <strong>${key === 'money' ? moneyText(value) : numeral(statNumber(key, value))}</strong>
+      <span class="stat-meter" aria-hidden="true"><span class="stat-meter-fill" style="width:${fill}%"></span>
+        ${target ? `<span class="stat-target" style="left:${percent(target.required)}%"></span>` : ''}
+      </span>
+    </${tag}>`;
   }).join('')}
-  ${romance ? `<div class="stat-tile rose affection-tile" data-stat="affection">
-    <span class="stat-label">${icon('heart')} 애정</span>
-    <strong>${numeral(romance.affection ?? 55)} <small>/ 100</small></strong>
-    ${statMeter(romance.affection ?? 55, 100)}
-  </div>` : ''}
-  <small class="stat-meter-caption">막대 기준: 능력치 100점 · 자금 200코인 (초과 수치는 숫자로 확인)</small>
+  <small class="stat-meter-caption">막대 기준 · 건강과 행복 100점, 능력 1,000점, 자금 1억원</small>
   </div>`;
 }

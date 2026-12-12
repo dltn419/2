@@ -4,12 +4,13 @@ import { addPlayer, newRoom, selectChoice, stateFor, teacherAction } from '../pu
 import {
   bonusScene, careerPay, investmentPayout, newPath, pathNotes, yearlySources,
 } from '../public/life.mjs';
+import { moneyText, roundMoney } from '../public/units.mjs';
 import { roomView } from '../public/views.mjs';
 
 function lifeAt(age = 40, money = 100) {
   return {
     age, career: 'staff', path: newPath('female'), history: [],
-    stats: { money, health: 80, learning: 80, art: 50, bond: 70, joy: 60 },
+    stats: { money, health: 80, learning: 80, art: 50, tech: 45, sport: 55, bond: 70, joy: 60 },
   };
 }
 function roomAt(age = 40, money = 100) {
@@ -52,10 +53,10 @@ test('투자 상품은 원금, 위험 범위, 2년 만기를 화면에 명시한
   const { room } = roomAt();
   const snapshot = view(room).me.scene;
   assert.equal(snapshot.key, 'investment');
-  assert.match(snapshot.choices[0].detail, /12코인 투자.*2년 뒤.*13코인/);
+  assert.match(snapshot.choices[0].detail, /6,000만원 투자.*2년 뒤.*6,600만원/);
   assert.match(snapshot.choices[0].detail, /원금 보장/);
-  assert.match(snapshot.choices[1].detail, /손실 가능/);
-  assert.match(snapshot.choices[2].detail, /큰 손실도 가능/);
+  assert.match(snapshot.choices[1].detail, /4,500만원~8,700만원.*손실 가능/);
+  assert.match(snapshot.choices[2].detail, /2,400만원~1억 2,000만원.*큰 손실도 가능/);
   assert.match(roomView({ role: 'player' }, view(room), { pane: 'play', rank: 'money' }),
     /중년의 재테크 선택/);
 });
@@ -87,8 +88,8 @@ test('보유 자금이 부족하면 투자 세 가지는 잠기지만 현금 보
 
 test('안정형 상품은 정해진 양의 수익을 주고 위험형은 수익과 손실이 모두 가능하다', () => {
   const investment = { boughtAt: 40, amount: 12, kind: 'bond' };
-  assert.equal(investmentPayout(investment, 9), 13);
-  assert.equal(investmentPayout(investment, 90000), 13);
+  assert.equal(investmentPayout(investment, 9), 13.2);
+  assert.equal(investmentPayout(investment, 90000), 13.2);
   for (const kind of ['fund', 'stocks']) {
     const asset = { ...investment, kind };
     const payouts = Array.from({ length: 100 }, (_, seed) => investmentPayout(asset, seed));
@@ -123,11 +124,11 @@ test('2년 뒤 수령액을 지급하되 그 전에는 지급하지 않고 결�
     view(room).me.scene.choices.find((item) => !item.locked);
   choose(room, yearlyChoice.id);
   assert.equal(player.life.path.investments[0].settledAt, 42);
-  assert.ok(player.life.stats.money > before - 30);
+  assert.equal(player.life.stats.money, roundMoney(before + base + (yearlyChoice.effect.money ?? 0)));
   assert.ok(base >= expected, '만기 수령액을 올해 변화에 포함');
   player.life.age = 42; // 이미 정산한 연도에도 재지급이 없어야 합니다.
   assert.equal(yearlySources(player.life).find(({ id }) => id === 'investment-0'), undefined);
-  assert.ok(pathNotes(player.life).some((note) => note.includes('코인 수령')));
+  assert.ok(pathNotes(player.life).some((note) => note.includes(moneyText(expected) + ' 수령')));
 });
 
 test('노년에는 적은 원금으로 같은 선택을 하고 은퇴 후에도 만기 자산을 받는다', () => {
@@ -139,8 +140,8 @@ test('노년에는 적은 원금으로 같은 선택을 하고 은퇴 후에도 
     assert.equal(choice.action.value.amount, 8);
     person.path.investments.push({ kind: 'bond', amount: 8, boughtAt: age, maturityAge: age + 2 });
     person.age = age + 2;
-    assert.equal(yearlySources(person).find(({ id }) => id === 'investment-0')?.effect.money, 9);
-    assert.equal(yearlySources(person).find(({ id }) => id === 'pension')?.effect.money, 1);
+    assert.equal(yearlySources(person).find(({ id }) => id === 'investment-0')?.effect.money, 8.8);
+    assert.equal(yearlySources(person).find(({ id }) => id === 'pension')?.effect.money, 2.4);
   }
 });
 
@@ -150,7 +151,7 @@ test('기존 노후 적금과 일회성 투자는 서로 다른 돈으로 독립
   person.path.investments.push({ kind: 'bond', amount: 12, boughtAt: 40, maturityAge: 42 });
   const incomes = yearlySources(person);
   assert.equal(incomes.find(({ id }) => id === 'retirement-saving').effect.money, -4);
-  assert.equal(incomes.find(({ id }) => id === 'investment-0').effect.money, 13);
+  assert.equal(incomes.find(({ id }) => id === 'investment-0').effect.money, 13.2);
   assert.equal(person.path.savings.balance, 100);
   assert.equal(careerPay(person).total, incomes.find(({ id }) => id === 'job-staff').effect.money);
 });

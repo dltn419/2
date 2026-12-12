@@ -76,6 +76,11 @@ test('장래희망과 진학을 골라도 같은 나이의 학교생활을 한�
         assert.throws(() => pick(room, id, 'school', 'rest'), /새 선택/);
       }
       if (age === 17 && id !== '도전') assert.equal(view.scene.title, '내가 좋아하는 과목');
+      if (id === '기술') {
+        const practice = [...view.scene.choices, ...view.scene.hobbyMenu].filter(c => !c.locked && c.effect.tech)
+          .sort((a,b)=>b.effect.tech-a.effect.tech)[0];
+        if (practice) return practice.id;
+      }
       return learning(view);
     });
   }
@@ -96,9 +101,9 @@ test('4년제는 학업 4년으로 끝나고 복무한 해만큼만 늦어진다
   assert.deepEqual(optionAt(room, '입영', 'study-university').recurring.starts[0].effect, { learning: 1 });
   assert.equal(optionAt(room, '입영', 'study-university').recurring.starts[0].years, 4);
   year(room, Object.fromEntries(room.players.map(({ id }) => [id, { education: 'study-university' }])));
-  assert.deepEqual(optionAt(room, '입영', 'enlist').recurring.stops, ['대학에서 배우기']);
+  assert.deepEqual(optionAt(room, '입영', 'enlist').recurring.stops, ['대학에서 배우기', '기본 생활비']);
   year(room, { 입영: { military: 'enlist' }, 미루기: { military: 'service-after-study' } });
-  assert.deepEqual(me(room, '입영').scene.yearly.map(({ id }) => id), ['service']);
+  assert.deepEqual(me(room, '입영').scene.yearly.filter(s=>s.effect.money).map(({ id }) => id), ['service']);
   assert.equal(me(room, '입영').life.path.program.remaining, 3);
   assert.equal(me(room, '미루기').life.path.program.remaining, 2);
   assert.equal(me(room, '여학생').life.path.service, null);
@@ -125,18 +130,18 @@ test('체력이 낮으면 병에 더 자주 걸리고 치료 경로에는 다른
   assert.ok(illnessRisk(66, 45) > illnessRisk(66, 90));
   const room = classroom({ 수술: 'female', 돌봄: 'female' }, { age: 65 });
   for (const { life } of room.players) {
-    Object.assign(life.stats, { health: 1, money: 40 });
+    Object.assign(life.stats, { health: 1, money: 1.598 });
     fallIll(life, life.path, 0, 0);
     assert.equal(life.path.illness.serious, true);
   }
   const operation = me(room, '수술').scene.choices.find(({ id }) => id === 'operation');
-  assert.equal(operation.effect.money, -40);
-  assert.match(operation.locked, /41코인/);
+  assert.equal(operation.effect.money, -1.6);
+  assert.match(operation.locked, /800만원/);
   assert.throws(() => pick(room, '수술', 'illness', 'operation'), /선택을 할 수 없어요/);
-  room.players[0].life.stats.money += 1;
+  room.players[0].life.stats.money = 1.6;
   extras(room, '수술', { illness: 'operation' });
   assert.equal(me(room, '수술').life.path.illness, null);
-  assert.equal(me(room, '수술').life.stats.money, 1);
+  assert.equal(me(room, '수술').life.stats.money, 0);
   extras(room, '돌봄', { illness: 'clinic-care' });
   assert.equal(me(room, '돌봄').life.path.illness.steps, 1);
   year(room);
@@ -144,7 +149,7 @@ test('체력이 낮으면 병에 더 자주 걸리고 치료 경로에는 다른
   year(room);
   year(room);
   assert.equal(me(room, '돌봄').life.path.illness, null);
-  assert.ok(room.players.every(({ life }) => Object.values(life.stats).every((value) => value >= 1)));
+  assert.ok(room.players.every(({ life }) => Object.values(life.stats).every((value) => value >= 0)));
 });
 
 test('큰 병과 체력 저하가 겹치면 집에서 돌볼 때보다 병원 치료가 생존에 유리하다', () => {
@@ -154,8 +159,8 @@ test('큰 병과 체력 저하가 겹치면 집에서 돌볼 때보다 병원 �
       const room = classroom({ 환자: 'female' }, { age: 67 });
       room.seed = `care-${seed}`;
       const { life } = room.players[0];
-      Object.assign(life.stats, { health: 1, money: choice === 'operation' ? 41 : choice === 'clinic-care' ? 11 : 1,
-        bond: choice === 'assisted-care' ? 34 : 10 });
+      Object.assign(life.stats, { health: 1, money: choice === 'operation' ? 1.6 : choice === 'clinic-care' ? 0.3 : 0 });
+      life.path.connection = choice === 'assisted-care' ? 60 : 55;
       fallIll(life, life.path, 0, 0);
       year(room, { 환자: { illness: choice } });
       if (life.end) {
@@ -176,11 +181,11 @@ test('위중한 병을 치료하지 않으면 숨은 위험이 쌓이고 수술�
   const room = classroom({ 환자: 'female' }, { age: 75 });
   const { life } = room.players[0];
   life.stats.health = 5;
-  life.stats.money = 12;
+  life.stats.money = 0.5;
   fallIll(life, life.path, 0, 0);
   assert.equal(life.path.illness.critical, true);
-  assert.match(optionAt(room, '환자', 'operation').locked, /41코인/);
-  assert.match(optionAt(room, '환자', 'clinic-care').locked, /23코인/);
+  assert.match(optionAt(room, '환자', 'operation').locked, /800만원/);
+  assert.match(optionAt(room, '환자', 'clinic-care').locked, /400만원/);
   const firstRisk = illnessDeathRisk(life);
   assert.ok(firstRisk >= 75);
   settleHealth(life);
@@ -200,8 +205,8 @@ test('의료 장래희망에서 영재학교와 의대 6년을 지나 면허와 
   for (let age = 0; age < 25; age++) {
     if (age === 16) {
       assert.equal(optionAt(room, '학생', 'high-general').locked, '');
-      assert.equal(optionAt(room, '학생', 'high-science').need.learning, 34);
-      assert.equal(optionAt(room, '학생', 'high-gifted').need.learning, 45);
+      assert.equal(optionAt(room, '학생', 'high-science').need.learning, 31);
+      assert.equal(optionAt(room, '학생', 'high-gifted').need.learning, 39);
     }
     const choices = { dream: 'dream-stem', school: 'high-gifted', education: 'study-medicine' };
     year(room, { 학생: choices }, (view) => view.scene.choices.filter(({ locked, effect }) => !locked && effect.learning > 0)
@@ -217,7 +222,7 @@ test('의료 장래희망에서 영재학교와 의대 6년을 지나 면허와 
   pick(room, '학생', 'license', 'doctor-license');
   pick(room, '학생', 'education', 'rest');
   assert.equal(optionAt(room, '학생', 'work-doctor').locked, '');
-  assert.equal(optionAt(room, '학생', 'work-doctor').recurring.starts[0].effect.money, 11);
+  assert.equal(optionAt(room, '학생', 'work-doctor').recurring.starts[0].effect.money, 12);
   year(room, { 학생: { career: 'work-doctor' } });
   assert.equal(life.career, 'doctor');
 });
@@ -247,12 +252,12 @@ test('일상 선택은 실제 능력치 변화와 이름을 넣은 문장을 남
   assert.equal(choiceFeedbackView(before), '');
   pick(room, '새싹', 'year', 'birth-voice');
   const after = stateFor(room, '새싹');
-  assert.equal(after.me.life.stats.bond, before.me.life.stats.bond + 1);
+  assert.equal(after.me.life.stats.bond, before.me.life.stats.bond + 1.5);
   assert.equal(after.me.age, 1);
   const note = choiceFeedbackView(after);
   assert.match(note, /새싹은<\/strong> 가족이 처음 이름을 불러 주자 작은 눈을 떴어요/);
-  assert.match(note, /관계 \+1/);
-  assert.doesNotMatch(note, /체력 [−+]/);
+  assert.match(note, /소통력 \+15/);
+  assert.doesNotMatch(note, /건강 [−+]/);
   assert.match(roomView({ role: 'demo' }, after, { pane: 'play', rank: 'age' }), /data-stat="bond"/);
 });
 
@@ -278,11 +283,11 @@ test('추가 선택에도 현재 나이에서 입학과 장래희망 이야기�
 test('대학은 가족 학비 지원으로 잔액이 적어도 학업 조건만 충족하면 갈 수 있다', () => {
   const room = classroom({ 학생: 'female' }, { age: 19, settings: { pace: 'personal' } });
   const { life } = room.players[0];
-  Object.assign(life.stats, { learning: 52, bond: 22, money: 1 });
-  assert.match(optionAt(room, '학생', 'study-medicine').locked, /^배움 63점 필요$/);
-  assert.equal(optionAt(room, '학생', 'study-engineering').need.learning, 33);
+  Object.assign(life.stats, { learning: 52, bond: 22, money: 0.1 });
+  assert.match(optionAt(room, '학생', 'study-medicine').locked, /^지식 550점 필요$/);
+  assert.equal(optionAt(room, '학생', 'study-engineering').need.learning, 26);
   assert.equal(optionAt(room, '학생', 'study-nursing').need.bond, 20);
-  assert.equal(optionAt(room, '학생', 'study-teaching').need.learning, 47);
+  assert.equal(optionAt(room, '학생', 'study-teaching').need.learning, 42);
   assert.equal(optionAt(room, '학생', 'study-university').locked, '');
   const html = roomView({ role: 'player' }, stateFor(room, '학생'), { pane: 'play', rank: 'age' });
   assert.match(html, /data-choice-section="college"[\s\S]*data-id="study-university"/);
@@ -293,7 +298,7 @@ test('대학은 가족 학비 지원으로 잔액이 적어도 학업 조건만 
   assert.deepEqual(optionAt(room, '학생', 'study-medicine').effect, {});
   pick(room, '학생', 'education', 'study-medicine');
   assert.equal(life.path.program.kind, 'medicine');
-  assert.equal(life.stats.money, 1);
+  assert.equal(life.stats.money, 0.1);
   assert.equal(life.age, 19);
 });
 
@@ -302,9 +307,9 @@ test('공유 진행에서 선택 문장은 바로 나오고 수치 변화는 한
   pick(room, '학생', 'year', 'rest');
   const pending = stateFor(room, '학생');
   assert.match(choiceFeedbackView(pending), /따뜻한 품에서 스르르 잠들어요/);
-  assert.doesNotMatch(choiceFeedbackView(pending), /체력 \+2/);
+  assert.doesNotMatch(choiceFeedbackView(pending), /건강 \+2/);
   teacherAction(room, 'advance', { round: room.turn.number, phase: 'play' }, 1_000);
-  assert.match(choiceFeedbackView(stateFor(room, '학생')), /체력 \+2/);
+  assert.match(choiceFeedbackView(stateFor(room, '학생')), /건강 \+2/);
 });
 
 test('각자 진행에서 세대를 잇거나 영혼으로 선택해도 친구는 그대로이고 순위는 현재 인생을 보여 준다', () => {
@@ -366,13 +371,15 @@ test('운동선수는 훈련 기록과 체력이 필요하고 영상 크리에�
   assert.equal(me(room, '운동').life.path.sportYears, 2);
   pick(room, '운동', 'education', 'rest');
   pick(room, '꿈', 'education', 'rest');
+  assert.match(optionAt(room, '운동', 'work-athlete').locked, /운동 능력/);
+  room.players[0].life.stats.sport = 48;
   assert.equal(optionAt(room, '운동', 'work-athlete').locked, '');
   assert.match(optionAt(room, '꿈', 'work-athlete').locked, /훈련 2회/);
   assert.equal(optionAt(room, '운동', 'work-creator'), undefined);
   Object.assign(room.players[0].life.stats, { art: 35, bond: 24, money: 10 });
   assert.equal(optionAt(room, '운동', 'work-creator').locked, '');
   room.players[1].life.path.dreams.push({ age: 17, field: 'media' });
-  assert.match(optionAt(room, '꿈', 'work-creator').locked, /예술 30점/);
+  assert.match(optionAt(room, '꿈', 'work-creator').locked, /창의력 300점/);
 });
 
 test('간호학과와 면허, 돌봄 교육과 시험이 서로 다른 직업을 연다', () => {
@@ -406,66 +413,68 @@ test('직업마다 학력과 능력치가 다르고 선택해야 고정 수입�
   const room = classroom({ 학생: 'female' }, { age: 19 });
   const { life } = room.players[0];
   Object.assign(life.path, { school: 'outside', dreams: [{ age: 17, field: 'science' }] });
-  Object.assign(life.stats, { learning: 90, bond: 36, money: 57 });
+  Object.assign(life.stats, { learning: 90, bond: 35, money: 57 });
   pick(room, '학생', 'education', 'rest');
   assert.equal(optionAt(room, '학생', 'work-crew').locked, '');
   assert.match(optionAt(room, '학생', 'work-staff').locked, /고등학교 졸업 또는 검정고시/);
   assert.match(optionAt(room, '학생', 'work-chip').locked, /4년제 대학 졸업 이상/);
-  assert.match(optionAt(room, '학생', 'work-sales').locked, /관계 37점/);
-  life.stats.money = 41;
-  assert.match(optionAt(room, '학생', 'work-shop').locked, /자금 42코인/);
+  assert.match(optionAt(room, '학생', 'work-sales').locked, /소통력 360점/);
+  life.stats.money = 7.998;
+  assert.match(optionAt(room, '학생', 'work-shop').locked, /자금 4,000만원/);
   life.stats.money = 57;
   assert.match(roomView({ role: 'player' }, stateFor(room, '학생'), { pane: 'play', rank: 'age' }), /조건이 필요한 직업/);
   assert.throws(() => pick(room, '학생', 'career', 'work-chip'), /선택을 할 수 없어요/);
   life.stats.bond = 37;
-  assert.deepEqual(optionAt(room, '학생', 'work-sales').recurring.starts[0].effect, { money: 5, health: -1 });
-  life.stats.money = 42;
-  assert.equal(optionAt(room, '학생', 'work-shop').effect.money, -24);
+  assert.deepEqual(optionAt(room, '학생', 'work-sales').recurring.starts[0].effect, { money: 5 });
+  life.stats.money = 8;
+  assert.equal(optionAt(room, '학생', 'work-shop').effect.money, -6);
   assert.equal(optionAt(room, '학생', 'work-shop').locked, '');
   assert.equal(life.career, null);
   year(room, { 학생: { career: 'work-crew' } });
   assert.equal(life.career, 'crew');
-  assert.equal(me(room, '학생').scene.base.money, 3);
+  assert.equal(me(room, '학생').scene.base.money, 1.35);
   life.age = 26;
   life.path.degree = { kind: 'university', field: 'science', age: 25 };
-  life.stats.learning = 70;
+  life.stats.tech = 33;
   pick(room, '학생', 'education', 'rest');
-  assert.match(optionAt(room, '학생', 'work-chip').locked, /배움 71점/);
-  life.stats.learning = 71;
+  assert.match(optionAt(room, '학생', 'work-chip').locked, /기술력 340점/);
+  life.stats.tech = 34;
   const researcher = optionAt(room, '학생', 'work-chip');
   assert.equal(researcher.locked, '');
   assert.ok(researcher.conditions.every(({ met }) => met));
-  assert.deepEqual(researcher.recurring.starts[0].effect, { money: 8, health: -1 });
+  assert.deepEqual(researcher.recurring.starts[0].effect, { money: 8 });
   assert.deepEqual(researcher.recurring.stops, ['매장 직원 수입']);
   year(room, { 학생: { career: 'work-chip' } });
   assert.equal(life.career, 'chip');
-  assert.equal(me(room, '학생').scene.base.money, 8);
+  assert.equal(me(room, '학생').scene.base.money, 5.64);
 });
 
 test('경력과 직무 능력이 먼저 연봉을 올리고 관련 대학원을 마치면 학위 수당이 붙는다', () => {
   const room = classroom({ 연구원: 'female' }, { age: 26 });
   const { life } = room.players[0];
   life.career = 'chip';
-  life.path.workYears.chip = 2;
+  life.path.workYears.chip = 3;
   life.path.degree = { kind: 'university', field: 'tech', age: 23 };
   life.path.dreams.push({ age: 17, field: 'art' });
-  Object.assign(life.stats, { learning: 98, money: 40 });
+  Object.assign(life.stats, { learning: 70, tech: 64, money: 40 });
   pick(room, '연구원', 'education', 'study-graduate');
   assert.equal(life.path.program.field, 'tech');
   assert.equal(careerPay(life).total, 8);
-  year(room, {}, () => 'study-project');
-  assert.equal(life.path.workYears.chip, 3);
+  life.stats.tech = 65;
+  assert.equal(careerPay(life).skill, 1);
+  year(room, {}, () => 'study-experience');
+  assert.equal(life.path.workYears.chip, 4);
   assert.equal(life.path.program.remaining, 1);
-  assert.equal(careerPay(life).total, 9);
-  assert.equal(me(room, '연구원').latest.changes.money, 8);
-  assert.deepEqual(me(room, '연구원').latest.raise, { from: 8, to: 9 });
-  assert.match(choiceFeedbackView(stateFor(room, '연구원')), /다음 해 연봉 8 → 9코인/);
+  assert.equal(careerPay(life).total, 10);
+  assert.equal(me(room, '연구원').latest.changes.money, 6.48);
+  assert.deepEqual(me(room, '연구원').latest.raise, { from: 9, to: 10 });
+  assert.match(choiceFeedbackView(stateFor(room, '연구원')), /다음 해 연봉 4,500만원 → 5,000만원/);
   year(room);
   assert.equal(life.path.degree.kind, 'graduate');
   assert.equal(careerPay(life).education, 2);
   assert.equal(careerPay(life).total, 12);
-  assert.equal(me(room, '연구원').latest.changes.money, 9);
-  assert.deepEqual(me(room, '연구원').latest.raise, { from: 9, to: 12 });
+  assert.equal(me(room, '연구원').latest.changes.money, 7.32);
+  assert.deepEqual(me(room, '연구원').latest.raise, { from: 10, to: 12 });
 });
 
 test('복무 중에는 직업 경력을 쉬고 복무를 마친 뒤 기존 경력을 이어간다', () => {
@@ -517,8 +526,8 @@ test('게임 메뉴에는 팁과 모든 직업의 조건 및 연봉이 있다', 
   const guide = gameMenuView('jobs', life);
   assert.equal([...guide.matchAll(/class="job-guide-entry"/g)].length,
     Object.values(CAREERS).filter((job) => !job.promotionFrom && !job.legacyPromotion).length);
-  assert.match(guide, /매장 직원 · 연봉 4코인/);
-  assert.match(guide, /초기 연봉 11코인/);
+  assert.match(guide, /매장 직원 · 연봉 2,000만원/);
+  assert.match(guide, /초기 연봉 5,500만원/);
   assert.doesNotMatch(guide, /월급|월 약|12개월/);
   assert.match(guide, /의대 졸업과 의사 면허/);
   assert.match(guide, /30살까지 지원/);
@@ -535,7 +544,7 @@ test('미룬 복무 일정은 다시 정할 수 있고 낮은 체력에는 마�
   life.path.illness = null;
   assert.equal(optionAt(room, '학생', 'rest'), undefined);
   life.stats.health = 41;
-  assert.match(optionAt(room, '학생', 'service-community').locked, /체력 40점 이하/);
+  assert.match(optionAt(room, '학생', 'service-community').locked, /건강 40점 이하/);
   life.stats.health = 40;
   const next = extras(room, '학생', { military: 'service-community' });
   assert.equal(next.scene.title, '마을 복무 첫해');
@@ -545,34 +554,35 @@ test('미룬 복무 일정은 다시 정할 수 있고 낮은 체력에는 마�
   assert.equal(life.path.service.endedAt, 30);
 });
 
-test('전세금을 집값에 보태고 능력치는 100을 넘겨도 계속 쌓인다', () => {
+test('전세금을 집값에 보태며 생활비까지 내고 행복은 100점 안에서 움직인다', () => {
   const room = classroom({ 이사: 'female' }, { age: 28 });
   const { life } = room.players[0];
   Object.assign(life.stats, { money: 90, joy: 99 });
   year(room, {}, () => 'lease-home');
   assert.deepEqual(life.path.home, { kind: 'lease', at: 28, deposit: 36 });
-  assert.equal(life.stats.money, 50);
-  assert.equal(life.stats.joy, 104);
+  assert.equal(life.stats.money, 52.16);
+  assert.ok(life.stats.joy <= 100);
   while (life.age < 33) year(room);
   life.stats.money = 44;
   let purchase = me(room, '이사').scene.choices.find(({ id }) => id === 'buy-home');
   assert.equal(purchase.effect.money, -44);
-  assert.match(purchase.locked, /45코인/);
-  life.stats.money = 45;
+  assert.match(purchase.locked, /2억 2,720만원/);
+  life.stats.money = 45.44;
   year(room, {}, () => 'buy-home');
   assert.equal(life.path.home.kind, 'own');
-  assert.equal(life.stats.money, 1);
-  assert.ok(life.stats.joy > 104);
+  assert.equal(life.stats.money, 0);
+  assert.ok(life.stats.joy < 100);
   while (life.age < 54) year(room);
   life.stats.money = 18;
   year(room, {}, () => 'move-home');
   assert.equal(life.path.home.at, 54);
-  assert.equal(life.stats.money, 1);
+  assert.equal(life.stats.money, 13.6);
 });
 
 test('운동 효과는 선택한 해 다음부터 3년간 한 번씩 쌓인다', () => {
   const room = classroom({ 운동: 'female' }, { age: 24 });
   const { life } = room.players[0];
+  life.stats.money = 90;
   while (life.age < 33) {
     extras(room,'운동');
     if (optionAt(room,'운동','routine')) break;
@@ -582,7 +592,7 @@ test('운동 효과는 선택한 해 다음부터 3년간 한 번씩 쌓인다',
   const routine = optionAt(room, '운동', 'routine');
   assert.deepEqual(routine.recurring.starts[0], { id: 'habit-exercise', label: '꾸준한 운동', years: 3, effect: { health: 2 } });
   assert.equal(life.path.habit, null);
-  const healthBefore = life.stats.health;
+  const healthBefore = life.stats.health + (me(room,'운동').scene.base.health ?? 0);
   year(room, {}, () => 'routine');
   assert.equal(life.stats.health, healthBefore + routine.effect.health);
   for (const years of [3, 2, 1]) {
@@ -591,7 +601,7 @@ test('운동 효과는 선택한 해 다음부터 3년간 한 번씩 쌓인다',
     const health = life.stats.health;
     const rest = view.scene.choices.find(({ id }) => id === 'rest');
     year(room);
-    assert.ok(life.stats.health >= health + rest.effect.health + 2);
+    assert.ok(life.stats.health >= Math.min(100, health + rest.effect.health + view.scene.base.health) - 0.001);
   }
   assert.equal(life.age, at + 4);
   assert.equal(life.path.habit, null);
@@ -608,17 +618,17 @@ test('연봉과 월세를 따로 표시하고 집을 사면 다음 해 월세가
   life.age = 28;
   life.stats.money = 100;
   const rent = optionAt(room, '학생', 'rent-room');
-  assert.equal(rent.effect.money, -8);
-  assert.deepEqual(rent.recurring.starts[0].effect, { money: -2 });
+  assert.equal(rent.effect.money, -0.2);
+  assert.deepEqual(rent.recurring.starts[0].effect, { money: -0.96 });
   year(room, {}, () => 'rent-room');
-  assert.equal(life.stats.money, 95);
-  assert.equal(me(room, '학생').scene.base.money, 1);
-  assert.deepEqual(me(room, '학생').scene.yearly.map(({ id }) => id), ['job-staff', 'rent']);
+  assert.equal(life.stats.money, 101.15);
+  assert.equal(me(room, '학생').scene.base.money, 0.39);
+  assert.deepEqual(me(room, '학생').scene.yearly.filter(s=>s.effect.money).map(({ id }) => id), ['job-staff','job-deductions','age-living','rent']);
   life.age = 33;
   assert.deepEqual(optionAt(room, '학생', 'buy-home').recurring.stops, ['월세']);
   year(room, {}, () => 'buy-home');
-  assert.equal(life.stats.money, 16);
-  assert.equal(me(room, '학생').scene.base.money, careerPay(life).total);
+  assert.equal(life.stats.money, 21.54);
+  assert.equal(me(room, '학생').scene.base.money, 1.35);
   assert.equal(me(room, '학생').latest.raise?.to ?? careerPay(life).total, careerPay(life).total);
 });
 
@@ -639,10 +649,10 @@ test('결혼한 뒤에만 아이를 맞이하고 자녀가 자랄 때까지 돌�
   extras(room, '미혼', { dating: 'date-walk' });
   assert.throws(() => pick(room, '미혼', 'year', 'have-child'), /선택을 할 수 없어요/);
   extras(room,'부부',{time:'time-free'});
-  assert.equal(optionAt(room, '부부', 'have-child').recurring.starts[0].effect.money, -2);
+  assert.equal(optionAt(room, '부부', 'have-child').recurring.starts.find(s=>s.id==='child-0').effect.money, -0.9);
   year(room, {}, (_, id) => id === '부부' ? 'have-child' : undefined);
   assert.deepEqual(me(room, '부부').life.path.children, [31]);
-  assert.equal(me(room, '부부').scene.base.bond, 2);
+  assert.equal(me(room, '부부').scene.base.bond ?? 0, 0);
   assert.ok(me(room, '부부').scene.yearly.some(({ id }) => id === 'spouse-income'));
   assert.ok(me(room, '부부').scene.yearly.some(({ id }) => id === 'household'));
   assert.ok(me(room, '부부').scene.yearly.some(({ id }) => id === 'child-0'));

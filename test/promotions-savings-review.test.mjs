@@ -13,7 +13,9 @@ function setup(career = 'teacher', age = 42, years = 16, pace = 'personal') {
   player.life.career = career;
   player.life.stats.money = 250;
   player.life.stats.health = 90;
-  player.life.stats.learning = 110;
+  player.life.stats.learning = 98;
+  player.life.stats.sport = 60;
+  player.life.stats.tech = 65;
   player.life.stats.bond = 100;
   player.life.stats.art = 90;
   player.life.path.workYears[career] = years;
@@ -83,14 +85,14 @@ test('승진 경력이 부족하면 표시되더라도 선택할 수 없다', ()
   assert.match(choice.locked, /경력 12년 이상/);
   life.path.workYears.teacher = 16;
   life.stats.learning = 73;
-  assert.match(state(room).me.scene.choices.find(({ id }) => id === 'work-vicePrincipal').locked, /배움 74점/);
+  assert.match(state(room).me.scene.choices.find(({ id }) => id === 'work-vicePrincipal').locked, /지식 740점/);
 });
 
 test('일반 직업은 정기 직업 선택 전에 조건을 채운 해에 승진할 수 있다', () => {
   const { room, life } = setup('crew', 27, 4);
-  life.stats.bond = 39;
+  life.stats.bond = 37.9;
   assert.equal(state(room).me.scene.key, 'year');
-  life.stats.bond = 40;
+  life.stats.bond = 38;
   const scene = state(room).me.scene;
   assert.equal(scene.key, 'promotion');
   assert.deepEqual(scene.choices.map(({ id }) => id), ['rest', 'work-storeLead']);
@@ -158,8 +160,9 @@ test('연봉 인상 후 가입·증액 선택지가 나오고 기존 적금 잔�
   assert.equal(life.path.savings.balance, 105);
   assert.ok(careerPay(life).total > previousSalary);
   assert.equal(state(room).me.scene.key, 'saving');
+  assert.match(state(room).me.scene.detail, /500만원/);
   assert.deepEqual(state(room).me.scene.choices.map(({ id }) => id),
-    ['save-1', 'save-2', 'save-3', 'save-5']);
+    ['save-1', 'save-2', 'save-3', 'save-5', 'save-none']);
   choose(room, 'save-3');
   assert.equal(life.path.savings.balance, 105);
   assert.equal(life.path.savings.annual, 3);
@@ -178,24 +181,26 @@ test('저축 미가입자도 연봉 인상 후 다시 가입할 수 있다', () 
   assert.equal(life.path.savings.annual, 2);
 });
 
-test('이자·연금에 소수 코인이 전혀 없고 5% 세금을 제외한 금액 전액을 10번 지급한다', () => {
+test('연금은 만원 단위로 정산해 5% 세금을 제외한 전액을 10번에 나눠 지급한다', () => {
   const account = { annual: 4, balance: 100, chosenAt: 20, interestRate: 0.04 };
   const payments = Array.from({ length: 10 }, (_, i) => retirementPayout(account, i));
-  assert.deepEqual(payments, [10, 10, 10, 10, 10, 9, 9, 9, 9, 9]);
+  assert.deepEqual(payments, Array(10).fill(9.5));
   assert.equal(payments.reduce((sum, value) => sum + value, 0), 95);
   assert.equal(retirementTax(account), 5);
-  assert.ok(payments.every(Number.isInteger));
+  assert.ok(payments.every(value => Number.isInteger(value * 500)));
   const smaller = { ...account, balance: 85 };
-  assert.equal(retirementTax(smaller), 5);
-  assert.deepEqual(Array.from({ length: 10 }, (_, i) => retirementPayout(smaller, i)), Array(10).fill(8));
+  assert.equal(retirementTax(smaller), 4.25);
+  const uneven = Array.from({ length: 10 }, (_, i) => retirementPayout(smaller, i));
+  assert.deepEqual(uneven, [...Array(5).fill(8.076), ...Array(5).fill(8.074)]);
+  assert.equal(uneven.reduce((sum, value) => sum + Math.round(value * 500), 0), 40375);
 });
 
-test('이전 저장 기록의 소수 적금은 정수로 바꾸고 기존 인생을 이어간다', () => {
+test('이전 저장 기록의 적금은 만원 단위까지 보존하고 기존 인생을 이어간다', () => {
   const { room, life } = setup('staff', 40, 6);
   life.path.savings = { annual: 2, balance: 66.19, chosenAt: 23, interestRate: 0.04 };
   room.rules = 9;
   assert.equal(updateRoomRules(room, 1000), true);
-  assert.equal(life.path.savings.balance, 66);
+  assert.equal(life.path.savings.balance, 66.19);
   assert.equal(life.path.savings.annual, 2);
   assert.equal(life.age, 40);
 });

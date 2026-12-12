@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DREAM_OPTIONS, newPath, bonusScene, applyPath, chanceDiscount, pathNotes } from '../public/life.mjs';
+import { DREAM_OPTIONS, newPath, bonusScene, applyPath, chanceDiscount, careerStatMinimum, pathNotes } from '../public/life.mjs';
 
 function life(age, field = null) {
   const path = newPath('female');
@@ -8,7 +8,7 @@ function life(age, field = null) {
   if (field) path.dreams.push({ age: 10, field });
   return {
     age, career: null, path,
-    stats: { money: 60, health: 80, learning: 95, art: 65, bond: 60, joy: 60 },
+    stats: { money: 60, health: 80, learning: 95, art: 65, bond: 60, joy: 60, tech: 40, sport: 40 },
   };
 }
 
@@ -53,4 +53,24 @@ test('이전 버전의 구체적인 장래희망도 계속 읽고 우대를 유�
   const person = life(25, 'biology');
   assert.match(pathNotes(person).join(' '), /생명과학/);
   assert.equal(chanceDiscount(person, 'bio', 'learning'), 5);
+});
+
+test('창작을 꿈꿨어도 자연과학을 전공할 수 있고 배운 전공과 훈련을 중복 우대하지 않는다', () => {
+  const person = life(19, 'creative');
+  const scene = bonusScene(person, []);
+  const science = scene.choices.find(({ id }) => id === 'study-science');
+  assert.equal(science.studyField, 'science');
+  applyPath(person, 19, science);
+  assert.equal(person.path.program.field, 'science');
+  const trained = life(26, 'stem');
+  trained.path.school = 'vocational';
+  assert.equal(chanceDiscount(trained, 'developer', 'tech'), 8);
+  trained.path.degree = { kind: 'university', field: 'tech', age: 23 };
+  assert.equal(chanceDiscount(trained, 'developer', 'tech'), 9);
+  trained.path.traits.fields.software = { experience: 20 };
+  assert.equal(chanceDiscount(trained, 'developer', 'tech'), 12);
+  assert.equal(careerStatMinimum(trained, 'developer', 'tech', 47), 35);
+  assert.equal(careerStatMinimum(trained, 'seniorDeveloper', 'tech', 66), 66);
+  assert.equal(careerStatMinimum(trained, 'mechanic', 'health', 30), 30);
+  assert.equal(careerStatMinimum(trained, 'creator', 'money', 0.6), 0.6);
 });

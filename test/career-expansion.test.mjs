@@ -11,7 +11,7 @@ function roomFor({ age = 42, sex = 'female', career = null } = {}) {
   const player = addPlayer(room, { id: 'student', name: '학생', avatar: 0, sex });
   player.life.age = age;
   player.life.path.school = 'general';
-  player.life.stats = { learning: 150, health: 120, bond: 120, art: 95, money: 200, joy: 65 };
+  player.life.stats = { learning: 95, health: 90, bond: 90, tech: 90, sport: 90, art: 95, money: 200, joy: 65 };
   player.life.career = career;
   if (career) player.life.path.workYears[career] = 15;
   teacherAction(room, 'start', {}, 1000);
@@ -143,15 +143,18 @@ test('장교 학사사관은 남녀 모두 4년제 대학 졸업 후 양성교�
   }
 });
 
-test('간호학과 교직이수는 재학 중 단 한 번 선택하며 배움 조건을 요구한다', () => {
+test('간호학과 교직이수는 재학 중 단 한 번 선택하며 지식과 소통력 조건을 요구한다', () => {
   const { room, player } = roomFor({ age: 21 });
   player.life.path.program = { kind: 'nursing', field: 'medical', remaining: 2 };
-  player.life.stats.learning = 60;
+  player.life.stats.learning = 45.9;
   let scene = view(room).me.scene;
   assert.equal(scene.key, 'nursing-teaching');
   const candidate = scene.choices.find(({ id }) => id === 'nursing-teaching-apply');
-  assert.match(candidate.locked, /배움 65점/);
-  player.life.stats.learning = 70;
+  assert.match(candidate.locked, /지식 460점/);
+  player.life.stats.learning = 46;
+  player.life.stats.bond = 23.9;
+  assert.match(view(room).me.scene.choices.find(({ id }) => id === 'nursing-teaching-apply').locked, /소통력 240점/);
+  player.life.stats.bond = 24;
   choose(room, 'nursing-teaching-apply');
   assert.equal(player.life.path.nursingTeachingDecision, true);
   assert.ok(pathNotes(player.life).includes('간호학과 교직이수 수료'));
@@ -159,7 +162,7 @@ test('간호학과 교직이수는 재학 중 단 한 번 선택하며 배움 �
   assert.equal(bonusScene(player.life, ['nursing-teaching'])?.key === 'nursing-teaching', false);
 });
 
-test('간호학과 교직이수 포기자는 나중에 배움을 올려도 보건교사가 불가능하다', () => {
+test('간호학과 교직이수 포기자는 나중에 지식을 올려도 보건교사가 불가능하다', () => {
   const { room, player } = roomFor({ age: 21 });
   player.life.path.program = { kind: 'nursing', field: 'medical', remaining: 2 };
   choose(room, 'rest');
@@ -218,7 +221,7 @@ test('이전 성과 보너스 직업에도 승급 경로가 유지되고 무작�
     const path = newPath('female');
     path.workYears[id] = 10;
     const person = { age: 35, career: id, history: [], path, stats: {
-      health: 100, learning: 100, money: 150, joy: 60, bond: 100, art: 100,
+      health: 100, learning: 100, tech: 100, sport: 100, money: 150, joy: 60, bond: 100, art: 100,
     } };
     const sources = yearlySources(person);
     assert.ok(sources.some(({ id: sourceId }) => sourceId === `job-${id}`), id);

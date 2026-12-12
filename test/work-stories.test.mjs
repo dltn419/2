@@ -11,7 +11,7 @@ const storyOptions = (room) => state(room).me.scene.choices.filter((option) => o
 
 function select(room, choice) {
   const { me, turn } = state(room);
-  assert.ok(me.scene.choices.some(({ id, locked }) => id === choice && !locked), choice);
+  assert.ok([...me.scene.choices,...me.scene.hobbyMenu??[]].some(({ id, locked }) => id === choice && !locked), choice);
   return selectChoice(room, id, { round: turn.number, scene: me.scene.key, choice }, now);
 }
 
@@ -36,8 +36,9 @@ function unlockJob(career, plan) {
       return room;
     }
     const preferred = scene.key === 'education' && (life.path.degree || life.career) ? 'rest' : plan[scene.key];
-    const open = scene.choices.filter(({ locked }) => !locked);
+    const open = [...scene.choices,...(career === 'chip' ? scene.hobbyMenu : [])].filter(({ locked }) => !locked);
     const preparation = ({ effect }) => (effect.learning ?? 0) * 3 +
+      (effect.tech ?? 0) * (career === 'chip' && life.stats.tech < 40 && (life.stats.learning >= 40 || life.age < 6) ? 5 : 0) +
       (effect.bond ?? 0) * (career === 'teacher' && life.stats.bond < 31 ? 5 : 1) +
       (effect.health ?? 0) * (life.stats.health < 30 ? 5 : .12);
     const choice = scene.bonus
@@ -62,7 +63,7 @@ test('교육대와 이공계 대학을 거쳐 교실과 연구실에서 다른 �
     school: 'high-general', dream: 'dream-society', education: 'study-teaching', career: 'work-teacher',
   });
   const lab = unlockJob('chip', {
-    school: 'high-gifted', dream: 'dream-stem', education: 'study-university', career: 'work-chip',
+    school: 'high-gifted', dream: 'dream-stem', education: 'study-engineering', career: 'work-chip',
   });
   assert.match(play(teacher), /\/art\/classroom\.webp/);
   assert.match(play(lab), /\/art\/lab\.webp/);
@@ -72,8 +73,10 @@ test('교육대와 이공계 대학을 거쳐 교실과 연구실에서 다른 �
   assert.match(storyOptions(lab)[0].title, /짧은 시연/);
   assert.doesNotMatch(play(teacher), /일터에서 해낸 일/);
 
+  const books = storyOptions(teacher).find(c=>c.id==='work-story-class-books');
+  assert.ok(books.effect.bond > 0);
   select(teacher, 'work-story-class-books');
-  assert.equal(state(teacher).me.latest.changes.bond, 3);
+  assert.equal(state(teacher).me.latest.changes.bond, books.effect.bond);
   advanceTo(teacher, 26);
   assert.equal(state(teacher).me.scene.work.startedAt, 24);
   select(teacher, 'work-story-class-festival');
@@ -84,8 +87,8 @@ test('교육대와 이공계 대학을 거쳐 교실과 연구실에서 다른 �
   assert.deepEqual(state(lab).me, state(testing).me);
   select(lab, 'work-story-chip-demo');
   select(testing, 'work-story-chip-test');
-  assert.match(choiceFeedbackView(state(lab)), /관계 \+3/);
-  assert.match(choiceFeedbackView(state(testing)), /배움 \+4/);
+  assert.match(choiceFeedbackView(state(lab)), /소통력 \+\d+/);
+  assert.match(choiceFeedbackView(state(testing)), /지식 \+\d+/);
   assert.match(play(lab), /첫 칩 시연/);
   assert.match(play(testing), /발열 시험/);
   advanceTo(lab, 25);
@@ -114,9 +117,9 @@ test('수업 프로젝트 기회가 열려도 그해에 이미 고른 가족·�
   teacherAction(room, 'start', {}, now);
   assert.equal(state(room).me.scene.work.title, '우리 반에 무엇을 남길까?');
   select(room, 'stay-friends');
-  assert.doesNotMatch(choiceFeedbackView(state(room)), /관계 \+5/);
+  assert.doesNotMatch(choiceFeedbackView(state(room)), /소통력 \+13/);
   teacherAction(room, 'advance', { phase: 'play', round: room.turn.number }, now);
   assert.equal(life.age, 25);
-  assert.equal(state(room).me.latest.changes.bond, 5);
+  assert.equal(state(room).me.latest.changes.bond, 1.3);
   assert.equal(life.path.workStories, undefined);
 });

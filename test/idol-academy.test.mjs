@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CAREERS } from '../public/content.mjs';
+import { activity } from '../public/activities.mjs';
+import { pacedEffect } from '../public/wellbeing.mjs';
+import { roundScore } from '../public/units.mjs';
 import { addPlayer, newRoom, selectChoice, stateFor, teacherAction } from '../public/game.mjs';
 import { gameMenuView } from '../public/views.mjs';
 import { IDOL_GRADUATION_ART_MAX, IDOL_GRADUATION_ART_MIN, SCHOOLS,
@@ -9,32 +12,32 @@ import { IDOL_GRADUATION_ART_MAX, IDOL_GRADUATION_ART_MIN, SCHOOLS,
 
 function newStudent(age = 0, art = 7) {
   return { age, career: null, path: { ...newPath('female'), school: age >= 16 ? 'general' : null },
-    stats: { art, health: 70, learning: 40, money: 20, bond: 60, joy: 60 },
+    stats: { art, health: 70, learning: 40, money: 20, bond: 60, joy: 60, tech: 26, sport: 26 },
     history: [], end: null };
 }
 
-test('기본 연간 선택지만으로 계산한 졸업 직전 예술 최고치 30·38·47점', () => {
+test('기본 연간 활동의 창의력 합계만으로도 세 차례의 졸업 오디션 기준을 넘는다', () => {
   const person = newStudent();
-  const expected = { 12: 30, 15: 38, 18: 47 };
+  const expected = { 12: 31.8, 15: 39.8, 18: 47 };
   for (let age = 0; age < 19; age++) {
     person.age = age;
     if (age === 16) person.path.school = 'general';
     if (age in expected) {
       assert.equal(person.stats.art, expected[age]);
       assert.equal(IDOL_GRADUATION_ART_MAX[age], expected[age]);
-      assert.equal(IDOL_GRADUATION_ART_MIN[age], expected[age] - 2);
+      assert.ok(IDOL_GRADUATION_ART_MIN[age] <= expected[age] - 2);
     }
     const scene = annualScene(person);
-    const best = scene.choices.reduce((choice, candidate) =>
+    const best = scene.choices.map(choice => activity(person, choice)).reduce((choice, candidate) =>
       (candidate.effect?.art ?? 0) > (choice.effect?.art ?? 0) ? candidate : choice);
-    person.stats.art += best.effect?.art ?? 0;
+    person.stats.art = roundScore(person.stats.art + (best.effect?.art ?? 0));
   }
 });
 
-test('각 졸업 화면에서 예술 최고치-2 이상일 때만 다섯 번째 오디션이 나타난다', () => {
+test('각 졸업 화면에서 해당 연령 창의력 기준 이상일 때만 다섯 번째 오디션이 나타난다', () => {
   for (const age of [12, 15, 18]) {
     const minimum = IDOL_GRADUATION_ART_MIN[age];
-    for (const art of [minimum - 1, minimum, minimum + 1, minimum + 2, minimum + 5]) {
+    for (const art of [minimum - 1, minimum - 0.1, minimum, minimum + 0.1, minimum + 1, minimum + 2, minimum + 5]) {
       const student = newStudent(age, art);
       const scene = annualScene(student);
       const auditionIndex = scene.choices.findIndex((item) => item.id === 'idol-audition');
@@ -43,7 +46,7 @@ test('각 졸업 화면에서 예술 최고치-2 이상일 때만 다섯 번째 
   }
 });
 
-test('오디션 합격 시 공연예술학교 진학·연습생 수입 0코인·훈련 시작', () => {
+test('오디션 합격 시 공연예술학교 진학·연습생 무급·훈련 시작', () => {
   const student = newStudent(12, 30);
   const audition = annualScene(student).choices.at(-1);
   assert.equal(audition.id, 'idol-audition');
@@ -59,7 +62,7 @@ test('오디션 합격 시 공연예술학교 진학·연습생 수입 0코인·
   const wage = yearlySources(student).find((item) => item.id === 'job-idol');
   assert.equal(wage.effect.money, 0);
   assert.deepEqual(yearlySources(student).find((item) => item.id === 'idol-practice').effect,
-    { art: 2, health: -1, bond: 1 });
+    { art: 2, health: -1, bond: 0.9 });
   assert.equal(school.choices.length, 4); // 13세 학교 활동과 운동부 선택지가 공존
 });
 
@@ -172,24 +175,38 @@ test('연습생·신인·인기·솔로 활동은 서로 다른 나이 제한을
   assert.equal(bonusScene(popular, []).key, 'idol-exit');
 });
 
-test('직업 안내에도 졸업 나이별 오디션 기준과 0코인 수입이 보인다', () => {
+test('직업 안내에도 졸업 나이별 오디션 기준과 무급 기간이 보인다', () => {
   const html = gameMenuView('jobs', null);
-  assert.match(html, /12세 초등 졸업 오디션: 예술 28점 이상/);
-  assert.match(html, /15세 중등 졸업 오디션: 예술 36점 이상/);
-  assert.match(html, /18세 고등 졸업 오디션: 예술 45점 이상/);
-  assert.match(html, /연습생 연봉 0코인/);
+  assert.match(html, /12살 졸업 오디션 · 창의력 280점 이상/);
+  assert.match(html, /15살 졸업 오디션 · 창의력 360점 이상/);
+  assert.match(html, /18살 졸업 오디션 · 창의력 450점 이상/);
+  assert.match(html, /연습생은 무급/);
   assert.match(html, /솔로 데뷔 가수/);
 });
 
-test('연습생과 신인은 예술 훈련만으로도 관계 요구치에 근접할 수 있다', () => {
-  const debutBond = 10 + 3 * 1; // 초기 관계 10, 무급 연습생 3년 매년 관계 +1
-  const popularBond = debutBond + 3 * 2; // 신인 그룹 3년 매년 관계 +2
-  const debutArt = 30 + 1 + 3 * (2 + 4); // 초등 졸업 후 오디션과 학교 예술 수업
-  const popularArt = debutArt + 3 * 3; // 데뷔 후 신인 그룹 훈련 효과만
-  assert.ok(debutBond >= CAREERS.rookieIdol.need.bond);
-  assert.ok(debutArt >= CAREERS.rookieIdol.need.art);
-  assert.ok(popularBond >= CAREERS.popularIdol.need.bond);
-  assert.ok(popularArt >= CAREERS.popularIdol.need.art);
+test('초등 졸업 오디션을 간신히 통과해도 학교 활동과 팀 훈련으로 데뷔와 다음 승급이 가능하다', () => {
+  const student = newStudent(12, IDOL_GRADUATION_ART_MIN[12]);
+  student.stats.bond = 10;
+  const audition = annualScene(student).choices.find(item => item.id === 'idol-audition');
+  applyPath(student, 12, audition);
+  student.stats.art += audition.effect.art;
+  for (let age = 13; age <= 18; age++) {
+    student.age = age;
+    const activityOptions = annualScene(student).choices.map(option => activity(student, option));
+    const best = activityOptions.sort((a, b) => (b.effect.art || 0) - (a.effect.art || 0))[0];
+    const school = pacedEffect(student, best.effect);
+    const practice = yearlySources(student).find(s => s.id === 'idol-practice').effect;
+    for (const key of ['art', 'bond', 'health']) {
+      student.stats[key] = roundScore(student.stats[key] + (school[key] ?? 0) + (practice[key] ?? 0));
+    }
+    if (age === 15 || age === 18) {
+      const target = age === 15 ? 'rookieIdol' : 'popularIdol';
+      for (const [key, min] of Object.entries(CAREERS[target].need)) {
+        assert.ok(student.stats[key] >= min, `${target} ${key} ${student.stats[key]} < ${min}`);
+      }
+      student.career = target;
+    }
+  }
   assert.ok(CAREERS.soloArtist.need.bond > CAREERS.popularIdol.need.bond);
 });
 

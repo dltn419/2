@@ -7,7 +7,7 @@ import {
   retirementLumpSum, retirementPayout, retirementTax, yearlySources,
 } from '../public/life.mjs';
 
-const stats = () => ({ money: 100, learning: 50, bond: 50, health: 80, art: 50, joy: 50 });
+const stats = () => ({ money: 100, learning: 50, bond: 50, health: 80, art: 50, joy: 50, tech: 50, sport: 50 });
 function person(career, age, years = 0) {
   const path = newPath('female');
   path.workYears = { [career]: years };
@@ -42,7 +42,7 @@ test('직업 유형마다 서로 다른 경력 보너스와 정년이 적용된�
   assert.equal(retirementAge('staff'), 65);
   assert.equal(retirementAge('doctor'), 68);
   assert.equal(CAREERS.factory.fatigue, 1);
-  assert.equal(CAREERS.shop.startup, 24);
+  assert.equal(CAREERS.shop.startup, 6);
 });
 
 test('관련 업종으로 옮기면 최대 10년까지 이전 경력의 절반을 인정한다', () => {
@@ -72,14 +72,40 @@ test('38세 운동선수는 지도자로 전직하거나 은퇴한다', () => {
   assert.equal(CAREERS.coach.wage, 5);
   const { room, life: actual } = roomAt('athlete', 38, 12);
   actual.stats.bond = 40;
+  actual.stats.sport = 55;
   actual.path.romanceSeed = 0;
   for (let guard = 0; guard < 6 && state(room).me.scene.bonus; guard++) {
     const extra = state(room).me.scene;
     choose(room, extra.fallback ?? extra.choices.find((item) => !item.locked).id);
   }
+  assert.match(state(room).me.scene.choices.find(item => item.id === 'coach-transition').locked, /스포츠지도사/);
+  actual.path.sportsCoachCertificationAge = 26;
   choose(room, 'coach-transition');
   assert.equal(actual.career, 'coach');
   assert.equal(actual.path.retired, null);
+});
+
+test('주전과 스타 선수도 합산 경력으로 지도자가 되며 은퇴 직전 자격을 취득할 수 있다', () => {
+  for (const id of ['startingAthlete', 'starAthlete']) {
+    const { room, life } = roomAt(id, 38, 1);
+    life.path.school = 'general';
+    life.path.workYears.athlete = 5;
+    if (id === 'starAthlete') life.path.workYears.startingAthlete = 5;
+    Object.assign(life.stats, { sport: 74, bond: 40 });
+    assert.equal(state(room).me.scene.key, 'education');
+    choose(room, 'qualify-sportsCoach');
+    assert.equal(life.path.sportsCoachCertificationAge, 38);
+    assert.equal(state(room).me.scene.key, 'career');
+    const option = state(room).me.scene.choices.find(item => item.id === 'work-coach');
+    assert.ok(option && !option.locked);
+    assert.equal(option.careerGroup, 'advancement');
+    assert.ok(option.conditions.some(check => check.label === '운동선수 합산 경력 3년 이상' && check.met));
+    choose(room, 'rest');
+    for (let i = 0; i < 6 && state(room).me.scene.bonus; i++) choose(room, state(room).me.scene.fallback);
+    choose(room, 'coach-transition');
+    assert.equal(life.career, 'coach');
+    assert.equal(life.path.retired, null);
+  }
 });
 
 test('복리 4%는 실제 적립에만 적용하고 이자까지 원금에 포함한다', () => {
@@ -100,7 +126,7 @@ test('일시금은 높은 세금으로 즉시 수령, 연금은 10년 동안 낮
   life.path.retired = 65;
   life.path.savings = { annual: 4, chosenAt: 26, balance: 100, interestRate: 0.04 };
   assert.equal(retirementLumpSum(life.path.savings), 75);
-  assert.equal(retirementPayout(life.path.savings), 10);
+  assert.equal(retirementPayout(life.path.savings), 9.5);
   assert.equal(retirementTax(life.path.savings, 'lump'), 25);
   assert.equal(retirementTax(life.path.savings, 'pension'), 5);
   assert.equal(state(room).me.scene.key, 'savings-payout');
@@ -116,7 +142,7 @@ test('일시금은 높은 세금으로 즉시 수령, 연금은 10년 동안 낮
   choose(second.room, 'savings-pension');
   for (let age = 66; age <= 75; age++) {
     second.life.age = age;
-    assert.equal(yearlySources(second.life).find(({ id }) => id === 'retirement-payout')?.effect.money, age <= 70 ? 10 : 9);
+    assert.equal(yearlySources(second.life).find(({ id }) => id === 'retirement-payout')?.effect.money, 9.5);
   }
   second.life.age = 76;
   assert.ok(!yearlySources(second.life).some(({ id }) => id === 'retirement-payout'));
@@ -128,12 +154,12 @@ test('노후 생활비는 단계적으로 증가하며 건강·주거 지출 선
     life.age = age;
     return yearlySources(life).find(({ id }) => id === 'age-living')?.effect.money ?? 0;
   };
-  assert.deepEqual([49, 50, 65, 75, 85].map(cost), [0, -1, -2, -3, -4]);
+  assert.deepEqual([49, 50, 65, 75, 85].map(cost), [-1.44, -1.8, -2.4, -2.88, -3.6]);
   life.age = 72;
   life.path.home = { kind: 'own', at: 33, deposit: 0 };
-  assert.equal(yearlySources(life).find(({ id }) => id === 'home-maintenance')?.effect.money, -1);
+  assert.equal(yearlySources(life).find(({ id }) => id === 'home-maintenance')?.effect.money, -0.4);
   life.age = 80;
-  assert.equal(yearlySources(life).find(({ id }) => id === 'home-maintenance')?.effect.money, -2);
+  assert.equal(yearlySources(life).find(({ id }) => id === 'home-maintenance')?.effect.money, -0.7);
   life.age = 72;
   const choices = annualScene(life).choices;
   assert.ok(choices.some(({ id, effect }) => id === 'age-health' && effect.money === -12));

@@ -283,7 +283,7 @@ export function hobbyOptions(life){
     const detail=prior?prior.at+'살의 ‘'+prior.title+'’에서 이어져요.':'처음 도전하는 '+name+' 취미예요.';
     const contest=step===3 && ['글쓰기','영상 제작','바둑','게임 개발','그림','사진','작곡'].includes(name);
     const habit=step===1 && stat==='health'?'exercise':undefined;
-    return [pick('hobby-'+index+'-'+step,title,detail+(contest?' 2년 뒤 50% 확률로 활동 지원금 6코인을 받아요.':''),mark,effect,{
+    return [pick('hobby-'+index+'-'+step,title,detail+(contest?' 2년 뒤 50% 확률로 활동 지원금 150만원을 받아요.':''),mark,effect,{
       topic,hobby:{index,name,topic,step},narration:line,continuation:!!prior,contest,habit,
       ...(step===7 && {achievement:name+'의 다음 세대'}),
     })];

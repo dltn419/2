@@ -10,7 +10,7 @@ function setup(sex = 'female', age = 19) {
   const player = addPlayer(room, { id: 'student', name: '학생', avatar: 0, sex });
   player.life.age = age;
   player.life.path.school = 'general';
-  Object.assign(player.life.stats, { health: 90, learning: 100, bond: 80, money: 80 });
+  Object.assign(player.life.stats, { health: 90, learning: 100, bond: 80, sport: 80, money: 80 });
   teacherAction(room, 'start', {}, 1000);
   return { room, life: player.life };
 }
@@ -62,7 +62,7 @@ test('남자도 부사관 임관이 의무병역 이행으로 인정되어 이�
   assert.notEqual(screen(room).me.scene.key, 'military');
 });
 
-test('학사사관은 4년제 졸업과 체력·학습 조건이 있어야 지원된다', () => {
+test('학사사관은 4년제 졸업과 건강·지식·소통력·운동 능력 조건이 있어야 지원된다', () => {
   const { room, life } = setup('female', 26);
   choose(room, 'rest'); // education
   const ocs = options(room).find(({ id }) => id === 'apply-military-ocs');

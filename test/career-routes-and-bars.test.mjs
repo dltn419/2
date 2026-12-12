@@ -12,7 +12,7 @@ function setup(age = 19) {
   const player = addPlayer(room, { id: 'student', name: '테스트', avatar: 0, sex: 'female' });
   player.life.age = age;
   player.life.path.school = 'general';
-  player.life.stats = { health: 125, learning: 145, bond: 110, art: 120, money: 200, joy: 75 };
+  player.life.stats = { health: 95, learning: 95, bond: 95, art: 95, tech: 95, sport: 95, money: 200, joy: 75 };
   teacherAction(room, 'start', {}, 1000);
   return { room, player };
 }
@@ -25,7 +25,7 @@ function choose(room, id) {
 }
 function view(room) { return roomView({ role: 'player' }, screen(room), { pane: 'play', rank: 'money' }); }
 function makeLife(career) {
-  return { age: 28, career, stats: { health: 120, learning: 140, bond: 120, art: 140, money: 200, joy: 65 },
+  return { age: 28, career, stats: { health: 90, learning: 90, bond: 90, art: 90, tech: 90, sport: 90, money: 200, joy: 65 },
     path: { ...newPath('female'), school: 'general', workYears: { [career]: 8 } }, history: [], end: null };
 }
 
@@ -132,19 +132,23 @@ test('전공이나 면허 없는 상태에서는 약사·치과의사 등으로 
   }
 });
 
-test('능력치 막대는 분야 색상과 정확한 숫자를 함께 제공한다', () => {
-  const data = { health: 50, learning: 75, money: 100, joy: 90, art: 40, bond: 80 };
-  const html = statGrid(data, { affection: 65 });
+test('주요 막대는 8개만 표시하고 점수·자금·진로 목표를 화면 단위로 맞춘다', () => {
+  const data = { health: 50, learning: 75, money: 21.6, joy: 90, art: 40, bond: 80, tech: 38.7, sport: 24.1 };
+  const html = statGrid(data, { tech: { title: '소프트웨어 개발자', required: 470, unit: '점' } }, true);
+  assert.equal([...html.matchAll(/data-stat="/g)].length, 8);
   for (const [key, item] of Object.entries(STATS)) {
     assert.match(html, new RegExp('data-stat="' + key + '"'));
     assert.match(html, new RegExp('stat-tile ' + item.color));
   }
   assert.match(html, /width:50%/);
   assert.match(html, /width:75%/);
-  assert.match(html, /애정/);
-  assert.match(html, /65 <small>\/ 100/);
+  assert.match(html, /기술력 387점 · 소프트웨어 개발자 목표 470점/);
+  assert.match(html, /class="stat-target" style="left:47%"/);
+  assert.match(html, /자금 1억 800만원/);
+  assert.match(html, /운동 능력 241점/);
+  assert.doesNotMatch(html, /애정|코인/);
   assert.match(html, /막대 기준/);
-  assert.match(statGrid({ ...data, health: 150 }), /150 <small>점/);
+  assert.match(statGrid({ ...data, health: 49.8 }), /<strong>49\.8<\/strong>/);
 });
 
 test('이전 버전 직업명으로 저장된 연대기에서도 경력을 복구한다', () => {
@@ -161,4 +165,26 @@ test('이전 버전 직업명으로 저장된 연대기에서도 경력을 복�
     restoreWorkYears(life);
     assert.equal(life.path.workYears[career], 1, title);
   }
+});
+
+test('의대 학비와 면허 시험은 자금이 없는 학생에게도 열리지만 학업 기준은 유지한다', () => {
+  const { room, player } = setup(19);
+  player.life.stats.money = 0;
+  const study = screen(room).me.scene.choices.find(c => c.id === 'study-medicine');
+  assert.equal(study.locked, '');
+  assert.equal(study.effect.money ?? 0, 0);
+  assert.match(study.detail, /지원받아요/);
+  const next = setup(25);
+  const life = next.player.life;
+  life.path.degree = { kind: 'medicine', age: 25, field: 'medical' };
+  life.stats.money = 0;
+  life.stats.learning = 69.9;
+  const exam = () => screen(next.room).me.scene.choices.find(c => c.id === 'doctor-license');
+  assert.match(exam().locked, /지식 700점/);
+  life.stats.learning = 70;
+  assert.equal(exam().locked, '');
+  assert.equal(exam().effect.money ?? 0, 0);
+  choose(next.room, 'doctor-license');
+  assert.equal(life.path.licenseAge, 25);
+  assert.equal(life.stats.money, 0);
 });

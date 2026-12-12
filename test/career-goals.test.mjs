@@ -3,8 +3,10 @@ import { test } from 'node:test';
 import { addPlayer, newRoom, selectChoice, stateFor, teacherAction } from '../public/game.mjs';
 import { careerGoals, careerInterestGoals, newPath } from '../public/life.mjs';
 import { playerGoalsView, roomView } from '../public/views.mjs';
+import { CAREERS, isStartingCareer } from '../public/content.mjs';
+import { moneyText, MONEY_SCALE } from '../public/units.mjs';
 
-const stats = () => ({ money: 150, health: 80, learning: 70, bond: 55, art: 45, joy: 60 });
+const stats = () => ({ money: 150, health: 80, learning: 70, bond: 55, art: 45, joy: 60, tech: 46, sport: 52 });
 function life(career, age = 42, years = 0) {
   const path = newPath('female');
   path.workYears[career] = years;
@@ -27,10 +29,11 @@ test('관심 직업은 어릴 때부터 진학과 필요 능력치를 보여주�
   player.interests = ['teacher'];
   const child = { ...player.life, age: 0, career: null, stats: { ...stats(), learning: 8, bond: 10 }, path: newPath('female') };
   const [goal] = careerInterestGoals(child, player.interests);
+  assert.deepEqual(goal.preparation.map(c => [c.id, c.required]), [['learning', 420], ['bond', 220]]);
   assert.equal(goal.checks.find(({ label }) => label === '교육대 졸업').met, false);
-  assert.match(goal.notes.join(' '), /교육대 진학 기준 · 배움 47점 · 관계 22점/);
-  assert.deepEqual(goal.checks.find(({ label }) => label === '배움'),
-    { label: '배움', current: 8, required: 59, unit: '점', met: false });
+  assert.match(goal.notes.join(' '), /교육대 진학 기준 · 지식 420점 · 소통력 220점/);
+  assert.deepEqual(goal.checks.find(({ label }) => label === '지식'),
+    { id: 'learning', label: '지식', current: 80, required: 530, unit: '점', met: false });
 
   player.life.path.degree = { kind: 'teaching', field: 'education', age: 23 };
   const current = stateFor(room, 'p1');
@@ -43,14 +46,14 @@ test('관심 직업은 어릴 때부터 진학과 필요 능력치를 보여주�
   assert.match(roomView({ role: 'player' }, current, { pane: 'play', rank: 'money' }), /data-action="goals"/);
   const html = playerGoalsView(current.me);
   assert.match(html, /data-career-goal="interest-teacher"/);
-  assert.match(html, /70\/53점/);
+  assert.match(html, /700\/470점/);
 });
 
 test('아이돌 관심 직업은 다음 졸업 오디션 기준을 표시한다', () => {
   const person = life(null, 13);
   person.stats.art = 33;
   const [goal] = careerInterestGoals(person, ['idol']);
-  assert.equal(goal.checks.find(({ label }) => label === '예술').required, 36);
+  assert.equal(goal.checks.find(({ label }) => label === '창의력').required, 360);
   assert.equal(goal.closed, false);
   person.age = 19;
   assert.equal(careerInterestGoals(person, ['idol'])[0].closed, true);
@@ -81,9 +84,9 @@ test('플레이 화면에서 승진 목표를 펼치면 실제 숫자와 달성 
   assert.match(initial, /0\/3 충족/);
   assert.match(initial, /교사 경력/);
   assert.match(initial, /9\/12년/);
-  assert.match(initial, /배움/);
-  assert.match(initial, /70\/74점/);
-  assert.match(initial, /55\/60점/);
+  assert.match(initial, /지식/);
+  assert.match(initial, /700\/740점/);
+  assert.match(initial, /550\/560점/);
   assert.match(initial, /미충족/);
   player.life.path.workYears.teacher = 15;
   player.life.stats.learning = 76;
@@ -111,7 +114,7 @@ test('교감이 되면 교장 조건으로 자동 변경되며 기존 달성 상
 
 test('의사에서 임상교수 승진은 관련 대학원 수료 여부를 함께 표시한다', () => {
   const person = life('doctor', 50, 12);
-  person.stats.learning = 110;
+  person.stats.learning = 100;
   person.stats.bond = 70;
   let goal = careerGoals(person)[0];
   assert.equal(goal.title, '임상교수');
@@ -123,7 +126,7 @@ test('의사에서 임상교수 승진은 관련 대학원 수료 여부를 함�
   assert.equal(goal.checks.find(({ id }) => id === 'graduate')?.met, true);
 });
 
-test('운동선수의 지도자 전직은 경력·체력·관계 조건을 제시한다', () => {
+test('운동선수의 지도자 전직은 경력·건강·운동 능력·소통력 조건을 제시한다', () => {
   const athlete = life('athlete', 35, 2);
   athlete.stats.health = 60;
   athlete.stats.bond = 40;
@@ -175,4 +178,74 @@ test('직업 선택 시점의 실제 승진 제한과 목표 표시가 일치한
   selectChoice(room, 'p1', { round: state.turn.number, scene: state.me.scene.key, choice: 'work-vicePrincipal' }, 1000);
   assert.equal(player.life.career, 'vicePrincipal');
   assert.equal(careerGoals(player.life)[0].title, '교장');
+});
+
+test('졸업·면허를 갖추면 관심 직업의 각 항목과 실제 지원 판정이 전 직종에서 일치한다', () => {
+  const { room, player } = setup(null, 26);
+  const path = player.life.path;
+  path.school = 'vocational';
+  path.dreams = [{ field: 'stem', age: 10 }, { field: 'creative', age: 14 }];
+  path.previousDegrees = ['teaching', 'medicine', 'nursing', 'pharmacy', 'dentistry', 'physicalTherapy']
+    .map(kind => ({ kind, field: kind === 'teaching' ? 'education' : 'medical', age: 24 }));
+  path.degree = { kind: 'university', field: 'science', age: 24 };
+  path.sportYears = 2;
+  for (const record of ['licenseAge', 'nursingLicenseAge', 'pharmacyLicenseAge', 'dentistLicenseAge',
+    'physicalTherapyLicenseAge', 'caregivingAge', 'sportsCoachCertificationAge', 'realtorCertificationAge',
+    'taxCertificationAge']) path[record] = 25;
+  const current = stateFor(room, 'p1');
+  selectChoice(room, 'p1', { round: current.turn.number, scene: 'education', choice: 'rest' }, 1000);
+  const openings = Object.keys(CAREERS).filter(id => isStartingCareer(id) && id !== 'idol');
+  assert.ok(openings.length >= 59); // 연습생은 졸업 오디션으로만 지원합니다.
+  for (const value of [90, 7.9]) {
+    Object.assign(player.life.stats, { learning: value, art: value, tech: value, bond: value, sport: value,
+      health: value, money: value === 90 ? 50 : 0.598 });
+    const scene = stateFor(room, 'p1').me.scene;
+    assert.equal(scene.key, 'career');
+    for (const { career, checks } of careerInterestGoals(player.life, openings)) {
+      const id = ({ militaryNco: 'apply-military-nco', militaryOfficer: 'apply-military-ocs' })[career] ?? `work-${career}`;
+      const option = scene.choices.find(c => c.id === id);
+      assert.ok(option, career);
+      assert.equal(!option.locked, checks.every(c => c.met), career);
+      assert.equal(option.conditions.length, checks.length, career);
+      for (const check of checks) {
+        const label = !check.id ? check.label : check.id === 'money'
+          ? `${check.label} ${moneyText(check.required / MONEY_SCALE)}`
+          : `${check.label} ${check.required}${check.unit}`;
+        assert.ok(option.conditions.some(c => c.label === label && c.met === check.met), `${id} - ${label}`);
+      }
+    }
+  }
+});
+
+test('전공과 실무 경험은 채용 기준을 낮추지만 증빙·시험 기준은 그대로 둔다', () => {
+  const person = life(null, 21);
+  person.path.training = true;
+  person.path.dreams = [{ age: 17, field: 'stem' }];
+  person.path.traits.fields.software = { experience: 20 };
+  const [goal] = careerInterestGoals(person, ['developer']);
+  assert.equal(goal.checks.find(({ id }) => id === 'tech').required, 360);
+  assert.match(goal.notes.join(' '), /기술력 110점.*프로그래밍 경험 포함/);
+  person.path.degree = { kind: 'medicine', age: 25, field: 'medical' };
+  person.age = 25;
+  const [doctor] = careerInterestGoals(person, ['doctor']);
+  assert.deepEqual(doctor.preparation.map(c => [c.id, c.required]), [['learning', 700]]);
+  assert.equal(doctor.checks[0].met, false);
+  assert.match(doctor.notes.join(' '), /면허 시험 · 지식 700점/);
+});
+
+test('창업 자금이 1만원 모자라도 안내와 채용이 같은 경계에서 바뀐다', () => {
+  const { room, player } = setup('staff', 34, 8);
+  player.life.path.dreams = [{ field: 'creative', age: 17 }];
+  const offer = () => stateFor(room, 'p1').me.scene.choices.find(c => c.id === 'work-creator');
+  player.life.stats.money = 0.598;
+  let [goal] = careerInterestGoals(player.life, ['creator']);
+  assert.deepEqual(goal.checks.find(({ id }) => id === 'money'),
+    { id: 'money', label: '자금', current: 299, required: 300, unit: '만원', met: false });
+  assert.match(offer().locked, /자금 300만원/);
+  player.life.stats.money = 0.6;
+  [goal] = careerInterestGoals(player.life, ['creator']);
+  assert.ok(goal.checks.every(check => check.met));
+  assert.match(goal.notes.join(' '), /시작 비용 200만원/);
+  assert.equal(offer().locked, '');
+  assert.equal(offer().effect.money, -0.4);
 });

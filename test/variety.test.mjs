@@ -168,7 +168,7 @@ test('취미 24개는 실제 선택을 거쳐 8단계까지 이어지고 지원�
     life.age=age;
     const credits=yearlySources(life).filter(c=>c.id.startsWith('grant-'));
     assert.equal(credits.length,age===22?life.path.grants.filter(g=>g.won).length:0);
-    for(const c of credits)assert.deepEqual(c.effect,{money:6});
+    for(const c of credits)assert.deepEqual(c.effect,{money:0.3});
   }
 });
 

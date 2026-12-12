@@ -1,3 +1,4 @@
+import { statText } from './units.mjs';
 import { vocations } from './vocations.mjs';
 import { context, eligible, ranked } from './variety.mjs';
 import { schoolEvents } from './school-events.mjs';
@@ -103,11 +104,13 @@ export function holiday(life) {
   return {key:'time',deferred,shareId:offer?shareId:undefined,title:person+'의 빈 주말',detail:spouse?'가족 달력에 빈칸이 생겼어요. 어떻게 보낼까요?':'다온에게서 “이번 주말에 시간 돼?” 하고 연락이 왔어요.',choices:cards,fallback:'time-free'};
 }
 const gifts=[
-  ['health',70,'마을 계주 마지막 주자','결승선 앞에서 뒤처진 친구에게 손을 내밀었어요.',{health:-3,bond:5,joy:4}],
+  ['health',75,'마을 계주 마지막 주자','결승선 앞에서 뒤처진 친구에게 손을 내밀었어요.',{health:-3,bond:5,joy:4}],
   ['learning',65,'동네 과학관 해설자','어려운 말을 걷어 내니 맨 뒷줄에서도 손이 올라왔어요.',{health:-2,bond:4,joy:4}],
   ['art',55,'첫 개인전','내 그림 앞에서 누군가 오래 멈춰 섰어요.',{money:-3,joy:6,bond:3}],
-  ['bond',65,'사라질 가게를 살린 모임','단골들이 번갈아 가며 가게 일을 돕기로 했어요.',{health:-2,joy:5,learning:3}],
-  ['money',90,'동네 장학회 설립','첫 장학생이 보낸 입학식 사진을 책상에 놓았어요.',{money:-12,bond:7,joy:5}],
+  ['tech',55,'마을 수리 교실','버리려던 라디오에서 처음으로 노래가 흘러나오자 모두가 따라 불렀어요.',{tech:2,bond:3,joy:4}],
+  ['sport',55,'동네 첫 마라톤 길잡이','뒤처진 사람 곁에서 보폭을 맞췄어요. 한 명도 포기하지 않고 끝까지 달렸어요.',{sport:2,health:-2,joy:5}],
+  ['bond',55,'사라질 가게를 살린 모임','단골들이 번갈아 가며 가게 일을 돕기로 했어요.',{health:-2,joy:5,learning:3}],
+  ['money',50,'동네 장학회 설립','첫 장학생이 보낸 입학식 사진을 책상에 놓았어요.',{money:-12,bond:7,joy:5}],
   ['joy',75,'웃음을 모은 짧은 영화','상영이 끝나자 관객들이 자기 이야기도 찍어 달라고 했어요.',{art:5,bond:3,health:-1}],
 ];
 export function addMemories(life,entry) {
@@ -142,15 +145,16 @@ export function addMemories(life,entry) {
   if(work?.record && path.retired===null && age>work.at){
     const id='guide-'+work.career, taught=past(id), next=past(id+'-next');
     const ready=(age-work.at)%5===0;
-    if(!taught) invite(card(id,'후배 유진에게 비결 전하기',work.record+' 당시의 노트를 함께 봐요.',{health:-2,bond:5,learning:2},'유진이 내 방식에서 더 편한 방법을 하나 찾아냈어요.'),ready);
-    else if(!next) invite(card(id+'-next','유진에게 다음 일 맡기기',taught.decisionAge+'살에 가르친 후배가 이제 팀을 이끌겠대요.',{health:3,bond:4},'유진이 회의를 마칠 때까지 한 번도 끼어들 필요가 없었어요.'),ready);
-    else invite(card(id+'-book','유진과 사례집 펴내기',work.record+' 이후 바뀐 점을 모아요.',{art:4,money:3},'첫 장에는 유진의 첫 실수와 내 첫 실수가 나란히 실렸어요.'),ready);
+    const role=CAREERS[work.career]?.title ?? '직장';
+    if(!taught) invite(card(id,role+' 시절의 비결을 유진에게 전하기',work.record+' 당시의 노트를 함께 봐요.',{health:-2,bond:5,learning:2},'유진이 내 방식에서 더 편한 방법을 하나 찾아냈어요.'),ready);
+    else if(!next) invite(card(id+'-next',role+' 후배 유진에게 다음 일 맡기기',taught.decisionAge+'살에 가르친 후배가 이제 팀을 이끌겠대요.',{health:3,bond:4},'유진이 회의를 마칠 때까지 한 번도 끼어들 필요가 없었어요.'),ready);
+    else invite(card(id+'-book','유진과 '+role+' 사례집 펴내기',work.record+' 이후 바뀐 점을 모아요.',{art:4,money:3},'첫 장에는 유진의 첫 실수와 내 첫 실수가 나란히 실렸어요.'),ready);
   }
   let openGift=age>=20 && age%3===2 && choices.some(c=>c.chapter);
   if(age>=20) for(const [k,min,title,line,effect] of gifts){
     const id='gift-'+k;
     if(stats[k]<min || ctx.chosen.has(id))continue;
-    const gift={...card(id,title,STATS[k].label+' '+min+' 이상으로 열린 기회예요.',effect,line,STATS[k].mark),achievement:title,offeredGift:k};
+    const gift={...card(id,title,STATS[k].label+' '+statText(k,min)+' 이상으로 열린 기회예요.',effect,line,STATS[k].mark),achievement:title,offeredGift:k};
     if(ctx.exposed.has(id))invite(gift,false);
     else if(openGift){
       choices.unshift(gift);

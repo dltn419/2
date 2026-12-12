@@ -1,3 +1,6 @@
+import { annualTrends } from './wellbeing.mjs';
+import { MONEY_SCALE, moneyText, statText, statNumber, roundMoney } from './units.mjs';
+import { careerExpertise, careerTraitLabel, newTraits } from './traits.mjs';
 import { holiday, holidays } from './memories.mjs';
 import { variedDate } from './chapters.mjs';
 import { CAREER_CREDENTIALS, CAREER_GROWTH, CAREERS, HABITS, STATS, isStartingCareer, pick } from './content.mjs';
@@ -38,12 +41,12 @@ export const DREAM_OPTIONS = {
   explore: { label: '아직 모르겠어요', title: '다양한 일을 알아보고 나중에 정해요.', mark: 'leaf', fields: [] },
 };
 
-// 각 졸업 연도 선택 직전의 예술 최고치: 초기 7점에서 0~11, 0~14, 0~17세의
-// 일반적인 연간 선택지만 모두 예술 최대로 고른 결과입니다 (무작위 사건 제외).
-export const IDOL_GRADUATION_ART_MAX = Object.freeze({ 12: 30, 15: 38, 18: 47 });
+// 초기 창의력 70점에서 일반고 경로를 택한 뒤 매년 가장 창의적인 활동을 골랐을 때의
+// 졸업 직전 기본 합계입니다. 취미나 개인차에 관계없이 아래 오디션 기준은 고정됩니다.
+export const IDOL_GRADUATION_ART_MAX = Object.freeze({ 12: 31.8, 15: 39.8, 18: 47 });
 export const IDOL_GRADUATION_ART_MIN = Object.freeze({ 12: 28, 15: 36, 18: 45 });
 const IDOL_AUDITION_HEALTH_COST = 1;
-const ENLISTED_NCO_NEED = { health: 52, learning: 30 };
+const ENLISTED_NCO_NEED = { sport: 20, learning: 19, health: 48 };
 const SERVICE_LIMIT = 28;
 const COMMUNITY_HEALTH = 40;
 const CAREER_BY_TITLE = new Map(Object.entries(CAREERS).map(([id, job]) => [job.title, id]));
@@ -67,33 +70,33 @@ for (const [oldTitle, id] of Object.entries({
 })) CAREER_BY_TITLE.set(oldTitle, id);
 
 const PROGRAMS = {
-  college: { label: '전문대', years: 2, familyCopay: 1 },
-  university: { label: '대학', years: 4, familyCopay: 2 },
-  graduate: { label: '대학원', years: 2, cost: 9 },
-  medicine: { label: '의대', years: 6, familyCopay: 4 },
-  nursing: { label: '간호학과', years: 4, familyCopay: 2 },
-  pharmacy: { label: '약학과', years: 6, familyCopay: 4 },
-  dentistry: { label: '치의학과', years: 6, familyCopay: 4 },
-  physicalTherapy: { label: '물리치료학과', years: 4, familyCopay: 2 },
-  teaching: { label: '교육대', years: 4, familyCopay: 3 },
+  college: { label: '전문대', years: 2, familyCopay: 0.24 },
+  university: { label: '대학', years: 4, familyCopay: 0.48 },
+  graduate: { label: '대학원', years: 2, cost: 0.8 },
+  medicine: { label: '의대', years: 6, familyCopay: 0.8, lastAge: 38 },
+  nursing: { label: '간호학과', years: 4, familyCopay: 0.48, lastAge: 50 },
+  pharmacy: { label: '약학과', years: 6, familyCopay: 0.75, lastAge: 38 },
+  dentistry: { label: '치의학과', years: 6, familyCopay: 0.8, lastAge: 38 },
+  physicalTherapy: { label: '물리치료학과', years: 4, familyCopay: 0.48, lastAge: 45 },
+  teaching: { label: '교육대', years: 4, familyCopay: 0.36, lastAge: 38 },
   academy: { label: '육군사관학교', years: 4, familyCopay: 0 },
   academy3: { label: '육군3사관학교', years: 2, familyCopay: 0 },
-  training: { label: '직업훈련', years: 1, cost: 3 },
-  caregiving: { label: '돌봄 교육', years: 1, cost: 4 },
+  training: { label: '직업훈련', years: 1, cost: 0.12 },
+  caregiving: { label: '돌봄 교육', years: 1, cost: 0.14 },
 };
 
 const LICENSES = {
-  medicine: { title: '의사', choice: 'doctor-license', record: 'licenseAge', learning: 92 },
-  nursing: { title: '간호사', choice: 'nurse-license', record: 'nursingLicenseAge', learning: 53 },
-  pharmacy: { title: '약사', choice: 'pharmacist-license', record: 'pharmacyLicenseAge', learning: 87 },
-  dentistry: { title: '치과의사', choice: 'dentist-license', record: 'dentistLicenseAge', learning: 94 },
-  physicalTherapy: { title: '물리치료사', choice: 'physical-therapist-license', record: 'physicalTherapyLicenseAge', learning: 55 },
+  medicine: { title: '의사', choice: 'doctor-license', record: 'licenseAge', need: { learning: 70 } },
+  nursing: { title: '간호사', choice: 'nurse-license', record: 'nursingLicenseAge', need: { learning: 46, bond: 23 } },
+  pharmacy: { title: '약사', choice: 'pharmacist-license', record: 'pharmacyLicenseAge', need: { learning: 64 } },
+  dentistry: { title: '치과의사', choice: 'dentist-license', record: 'dentistLicenseAge', need: { learning: 67, tech: 22 } },
+  physicalTherapy: { title: '물리치료사', choice: 'physical-therapist-license', record: 'physicalTherapyLicenseAge', need: { learning: 40, sport: 24 } },
 };
 
 const QUALIFICATION_EXAMS = {
-  realtor: { title: '공인중개사', record: 'realtorCertificationAge', need: { learning: 45, bond: 35 } },
-  taxation: { title: '세무사', record: 'taxCertificationAge', need: { learning: 85 } },
-  sportsCoach: { title: '스포츠지도사', record: 'sportsCoachCertificationAge', need: { health: 48, learning: 35, bond: 25 } },
+  realtor: { title: '공인중개사', record: 'realtorCertificationAge', need: { learning: 40, bond: 25 }, fee: 0.02 },
+  taxation: { title: '세무사', record: 'taxCertificationAge', need: { learning: 65 }, fee: 0.04 },
+  sportsCoach: { title: '스포츠지도사', record: 'sportsCoachCertificationAge', need: { sport: 38, bond: 22, health: 40 }, fee: 0.08 },
 };
 
 const PARTNER_NAMES = {
@@ -132,11 +135,12 @@ export function investmentPayout(investment, seed = 0) {
   let hash = 2166136261;
   for (const letter of key) hash = Math.imul(hash ^ letter.charCodeAt(0), 16777619);
   const multiple = product.multipliers[(hash >>> 0) % product.multipliers.length];
-  return Math.max(0, Math.round(investment.amount * multiple));
+  return roundMoney(investment.amount * multiple);
 }
 
 export function newPath(sex = null) {
-  return { sex, dreams: [], school: null, diploma: false, program: null, degree: null, training: false,
+  return { sex, stress: 15, connection: 55, joySum: 0, joyYears: 0, traits: newTraits(),
+    dreams: [], school: null, diploma: false, program: null, degree: null, training: false,
     service: null, partner: null, romance: null, romanceSeed: 0, married: null, children: [],
     retired: null, savings: null, savingsReview: null, investments: [], promotionOffers: [], workYears: {},
     home: null, illness: null, recoveredAt: null, habit: null,
@@ -180,25 +184,39 @@ function spouseContribution(life) {
   const person = pathOf(life).romance;
   if (!person) return 0;
   const age = partnerAge(life);
-  if (age >= 65) return 1;
+  if (age >= 65) return 1.8;
   const base = CAREERS[person.career]?.wage ?? 3;
-  const growth = Math.min(2, Math.floor(Math.max(0, age - (person.metAge + person.ageOffset)) / 10));
-  return Math.max(1, Math.floor(base * 0.7) + growth);
+  const growth = Math.min(2, Math.floor(Math.max(0, life.age - (person.metAge ?? life.age)) / 10));
+  return roundMoney(base * 0.7 + growth);
 }
 
-// 게임 속 세금 규칙: 일시금 25%, 10년 연금 5%. 연금은 소수 첫째 자리까지 지급합니다.
-const savingsBalance = (savings) => Math.floor(Math.max(0, savings?.balance ?? 0));
-export const retirementLumpSum = (savings) =>
-  Math.floor(savingsBalance(savings) * (1 - LUMP_TAX));
-export const retirementNetPension = (savings) =>
-  Math.floor(savingsBalance(savings) * (1 - PENSION_TAX));
-// 소수 코인을 쓰지 않도록, 연금의 나머지 코인을 앞쪽 지급 연도에 1코인씩 배분합니다.
+// 게임 속 세금은 수령 방식에 따라 한 번만 계산하고, 납부액과 수령액의 합을 잔액과 맞춥니다.
+const savingsBalance = (savings) => roundMoney(Math.max(0, savings?.balance ?? 0));
+const paidYears = path => Object.entries(path.workYears ?? {})
+  .reduce((years, [career, count]) => years + (CAREERS[career]?.wage > 0 ? count : 0), 0);
+
+// 활동을 마친 뒤 다른 직업을 택하지 않은 경우도 노후 저축을 찾을 수 있어야 합니다.
+function retiredSince(life) {
+  const path = pathOf(life);
+  if (path.retired !== null || life.career || life.age < 65) return path.retired;
+  return savingsBalance(path.savings) || paidYears(path) ? 65 : null;
+}
+
+const afterTax = (savings, rate) => {
+  const amount = statNumber('money', savingsBalance(savings));
+  return Math.round(amount * (100 - rate * 100) / 100) / MONEY_SCALE;
+};
+export const retirementLumpSum = savings => afterTax(savings, LUMP_TAX);
+export const retirementNetPension = savings => afterTax(savings, PENSION_TAX);
 export const retirementPayout = (savings, yearIndex = 0) => {
-  const net = retirementNetPension(savings);
-  return Math.floor(net / RETIREMENT_YEARS) + (yearIndex < net % RETIREMENT_YEARS ? 1 : 0);
+  if (yearIndex < 0 || yearIndex >= RETIREMENT_YEARS) return 0;
+  // 10등분하고 남는 금액은 첫해부터 1만원씩 나눕니다.
+  const net = statNumber('money', retirementNetPension(savings));
+  const annual = Math.floor(net / RETIREMENT_YEARS);
+  return (annual + (yearIndex < net % RETIREMENT_YEARS ? 1 : 0)) / MONEY_SCALE;
 };
 export const retirementTax = (savings, mode = savings?.payoutMode === 'lump' ? 'lump' : 'pension') =>
-  savingsBalance(savings) - (mode === 'lump' ? retirementLumpSum(savings) : retirementNetPension(savings));
+  roundMoney(savingsBalance(savings) - (mode === 'lump' ? retirementLumpSum(savings) : retirementNetPension(savings)));
 const scene = (title, detail, choices, after = '') => ({ title, detail, choices, after });
 const rest = (title = '쉬어 가기', detail = '잠시 숨을 고르고 쉬어요.', effect = { health: 3, joy: 1 }) => pick('rest', title, detail, 'leaf', effect);
 const option = (id, title, detail, mark, effect, kind, value, after, extra = {}) =>
@@ -366,8 +384,9 @@ function idolAudition(life) {
   if (!minimum || life.career || life.stats.art < minimum || Number.isInteger(pathOf(life).idolJoinedAt)) return null;
   const place = life.age === 12 ? '중등 예술교육 과정'
     : life.age === 15 ? '공연예술고 과정' : '연예기획사 전문 교육 과정';
-  return option('idol-audition', '연예기획사 오디션 보기',
-    `예술 ${minimum}점 이상이면 지원 가능 · 합격하면 ${place}에서 노래와 안무를 전문적으로 배워요. 데뷔 전 수입 0코인.`,
+  const audition = {12:'기획사 어린이 오디션 보기',15:'공연예술고 연계 오디션 보기',18:'전속 연습생 공개 오디션 보기'}[life.age];
+  return option('idol-audition', audition,
+    `창의력 ${statText('art', minimum)} 이상이면 지원할 수 있어요. 합격하면 ${place}에서 노래와 안무를 배워요. 데뷔 전에는 수입이 없어요.`,
     'spark', { health: -IDOL_AUDITION_HEALTH_COST, art: 1 }, 'idol-trainee', life.age,
     '오디션에 합격해 기획사 연습생이 되었어요.', {
       narration: `연예기획사 오디션에 합격했어요. ${place}에 들어가 학교 수업과 연습생 생활을 시작했어요.`,
@@ -395,17 +414,17 @@ function highSchool(life) {
       '새 교복을 입고 거울 앞에 한참 서 있었어요.', { narration: '새 교복을 입고 일반고의 첫 수업을 맞았어요.' }),
     option('high-science', '과학고 가기', '수학과 과학 실험을 깊이 배워요.', 'book', {}, 'school', 'science',
       '궁금한 걸 새 공책에 적었어요.', {
-        need: { learning: scienceInterest ? 34 : 38 }, conditions: [], narration: '과학고 실험실에서 새 실험 노트를 펼쳤어요.',
+        need: { learning: scienceInterest ? 31 : 34 }, conditions: [], narration: '과학고 실험실에서 새 실험 노트를 펼쳤어요.',
       }),
-    option('high-gifted', '영재학교 가기', '어려운 연구 과제를 해요. 배움 조건이 가장 높아요.', 'spark', {}, 'school', 'gifted',
+    option('high-gifted', '영재학교 가기', '어려운 연구 과제를 해요. 지식 기준이 가장 높아요.', 'spark', {}, 'school', 'gifted',
       '몇 번씩 고친 실험 노트를 새 가방에 넣었어요.', {
-        need: { learning: scienceInterest ? 45 : 50 }, conditions: [], narration: '영재학교에서 오래 품었던 질문을 첫 연구 주제로 적었어요.',
+        need: { learning: scienceInterest ? 39 : 43 }, conditions: [], narration: '영재학교에서 오래 품었던 질문을 첫 연구 주제로 적었어요.',
       }),
     option('high-vocational', '직업계고 가기', '직접 만들고 고치는 기술을 배워요.', 'settings', {}, 'school', 'vocational',
       '처음으로 내 손으로 기계를 움직였어요.', { narration: '직업계고 실습실에서 처음 장갑을 끼고 공구를 잡았어요.' }),
     option('high-arts', '예술고 가기', '그림이나 음악을 깊이 배워요.', 'spark', {}, 'school', 'arts',
       '좋아하던 일을 학교에서도 하게 됐어요.', {
-        need: { art: dreamIncludes(dream, 'art') ? 23 : 28 }, conditions: [], narration: '예술고에 들어가 첫 작품을 준비하기 시작했어요.',
+        need: { art: dreamIncludes(dream, 'art') ? 27 : 31 }, conditions: [], narration: '예술고에 들어가 첫 작품을 준비하기 시작했어요.',
       }),
     option('rest', '학교 밖에서 배우기', '나만의 길을 찾아봐요. 나중에 검정고시도 볼 수 있어요.', 'leaf', {}, 'school', 'outside',
       '친구들과 다른 곳에서 새 학년을 맞았어요.', { narration: '학교 밖에서 배우고 싶은 일을 하나씩 찾아보기로 했어요.' }),
@@ -419,40 +438,47 @@ function examChoice() {
     });
 }
 
-function universityChoice(kind, life, engineering = false) {
+// 첫 진학과 실무 교육은 본인 부담액을 내고도 50만 원이 남도록 부족분을 지원합니다.
+const supportedFee = (life, amount) => roundMoney(Math.min(amount, Math.max(0, life.stats.money - 0.1)));
+
+function universityChoice(kind, life, major = null) {
   const path = pathOf(life);
   const dream = mostRecentDream(path);
+  const engineering = major === 'tech';
+  const science = major === 'science';
   let field = { medicine: 'medical', nursing: 'medical', pharmacy: 'medical', dentistry: 'medical',
     physicalTherapy: 'medical', teaching: 'education', caregiving: 'people', academy: 'public', academy3: 'public' }[kind]
-    ?? (engineering ? 'tech' : studyFieldFor(dream));
+    ?? major ?? studyFieldFor(dream);
   if (kind === 'graduate') {
     const major = undergraduate(degreesOf(path))?.field;
     field = major && major !== 'explore' ? major : CAREERS[life.career]?.field ?? studyFieldFor(dream);
   }
   const data = PROGRAMS[kind];
-  const title = { university: engineering ? '이공계 대학 가기' : '4년제 대학 가기', nursing: '간호학과 가기',
+  const title = { university: engineering ? '공학 계열 대학 가기' : science ? '자연과학 계열 대학 가기' : '4년제 대학 가기', nursing: '간호학과 가기',
     pharmacy: '약학과 진학하기', dentistry: '치의학과 진학하기', physicalTherapy: '물리치료학과 진학하기',
     academy: '육군사관학교 지원하기', academy3: '육군3사관학교 지원하기',
     training: '일할 기술 배우기', caregiving: '돌봄 교육과 시험 준비하기' }[kind] ?? `${data.label} 가기`;
-  const scienceSchool = path.school === 'gifted' ? 6 : path.school === 'science' ? 3 : 0;
+  const scienceSchool = path.school === 'gifted' ? 5 : path.school === 'science' ? 3 : 0;
+  const medical = dreamIncludes(dream, 'medical');
   const need = {
-    university: { learning: engineering ? 33 - scienceSchool : field === 'explore' ? 22 : 19 },
-    medicine: { learning: 63 - scienceSchool - (dreamIncludes(dream, 'medical') ? 4 : 0) },
-    nursing: { learning: dreamIncludes(dream, 'medical') ? 33 : 38, bond: 20 },
-    pharmacy: { learning: dreamIncludes(dream, 'medical') ? 61 : 67 },
-    dentistry: { learning: dreamIncludes(dream, 'medical') ? 64 : 70 },
-    physicalTherapy: { learning: dreamIncludes(dream, 'medical') ? 36 : 43, bond: 20 },
-    teaching: { learning: dreamIncludes(dream, 'education') ? 42 : 47, bond: 22 },
-    academy: { learning: 64, health: 55, bond: 30 },
-    academy3: { learning: 52, health: 55, bond: 30 },
+    university: field === 'tech' ? { learning: 26 - scienceSchool, tech: 16 }
+      : field === 'science' ? { learning: 28 - scienceSchool } : { learning: field === 'explore' ? 22 : 19 },
+    medicine: { learning: 55 - scienceSchool - (medical ? 3 : 0) },
+    nursing: { learning: medical ? 32 : 35, bond: 20 },
+    pharmacy: { learning: 52 - scienceSchool - (medical ? 3 : 0) },
+    dentistry: { learning: 53 - scienceSchool - (medical ? 3 : 0), tech: 16 },
+    physicalTherapy: { learning: medical ? 28 : 31, sport: 18 },
+    teaching: { learning: dreamIncludes(dream, 'education') ? 38 : 42, bond: 22 },
+    academy: { learning: 36, sport: 22, health: 52, bond: 20 },
+    academy3: { learning: 34, sport: 22, health: 52, bond: 20 },
+    caregiving: { bond: 18 },
   }[kind];
   const scholarship = kind === 'medicine' && life.stats.learning >= need.learning + 5;
   const familySupported = data.familyCopay !== undefined;
-  const cost = familySupported
-    ? Math.min(scholarship ? 2 : data.familyCopay, Math.max(0, life.stats.money - 1))
-    : kind === 'training' ? Math.min(data.cost,Math.max(0,life.stats.money-1)) : data.cost;
+  const fee = scholarship ? data.familyCopay / 2 : (data.familyCopay ?? data.cost);
+  const cost = kind === 'graduate' ? fee : supportedFee(life, fee);
   const detail = kind === 'medicine' ? `6년을 배우고 의사 시험에 도전해요.${scholarship ? ' 장학금을 받아요.' : ''}`
-    : { training: cost < 3 ? '훈련비 지원을 받아 도구 사용법을 배워요.' : '작업장에서 도구 사용법을 배워요.', nursing: '4년 동안 간호를 배우고 간호사 시험을 준비해요.',
+    : { training: '작업장에서 도구 사용법을 배워요.', nursing: '4년 동안 간호를 배우고 간호사 시험을 준비해요.',
       pharmacy: '6년 동안 약학을 공부하고 약사 국가시험을 준비해요.',
       dentistry: '6년 동안 치의학을 배우고 치과의사 국가시험을 준비해요.',
       physicalTherapy: '4년 동안 물리치료를 배우고 국가시험을 준비해요.',
@@ -478,7 +504,8 @@ function universityChoice(kind, life, engineering = false) {
     training: '직업훈련을 시작하며 처음 쓸 도구를 하나씩 익혔어요.',
     caregiving: '돌봄 수업에 들어가 어르신의 하루를 돕는 법부터 배웠어요.',
   }[kind];
-  return option(engineering ? 'study-engineering' : `study-${kind}`, title, detail,
+  return option(engineering ? 'study-engineering' : science ? 'study-science' : `study-${kind}`, title,
+    detail + (cost < fee ? ' 부족한 비용은 지원받아요.' : ''),
     kind === 'training' ? 'settings' : field === 'medical' || kind === 'caregiving' ? 'heart' : 'book', cost ? { money: -cost } : {}, 'study', kind,
     field === 'explore' ? '처음 보는 시간표를 받아 들었어요.' : `시간표에서 ‘${fieldLabel(field)}’와 이어지는 수업을 찾았어요.`,
     { studyField: field, need, narration,
@@ -488,32 +515,57 @@ function universityChoice(kind, life, engineering = false) {
 }
 
 function qualificationChoice(kind, life) {
-  const { title, need } = QUALIFICATION_EXAMS[kind];
+  const { title, need, fee } = QUALIFICATION_EXAMS[kind];
   const detail = kind === 'sportsCoach'
     ? '필기·실기와 연수 과정을 마치고 생활체육을 지도할 자격을 얻어요.'
     : kind === 'realtor'
       ? '법과 거래 지식을 시험으로 확인해 중개사 자격을 얻어요.'
       : '세무 지식을 평가하는 자격시험에 합격해요.';
   return option(`qualify-${kind}`, `${title} 자격 도전하기`, detail,
-    kind === 'sportsCoach' ? 'flag' : 'book', { money: -2 },
+    kind === 'sportsCoach' ? 'flag' : 'book', { money: -fee },
     'qualification', kind, `${title} 자격을 취득해 새로운 진로가 열렸어요.`,
-    { need, strictNeed: true, educationGroup: 'qualifications',
+    { need, conditions: [], strictNeed: true, educationGroup: 'qualifications',
       narration: `${title} 자격시험과 필요한 절차를 마쳤어요.` });
 }
 
-function licensePlan(kind) {
-  const { title, choice, learning } = LICENSES[kind];
+function licensePlan(kind, life) {
+  const { title, choice, need } = LICENSES[kind];
+  const cost = supportedFee(life, 0.06);
   return scene(`${title} 시험에 도전할까요?`, '공부를 마쳤어요. 시험을 통과하면 일할 면허를 얻어요.', [
-    option(choice, `${title} 시험 보기`, '공부한 내용을 시험 보고 면허를 받아요.', 'book', { money: -2 },
+    option(choice, `${title} 시험 보기`, cost < 0.06 ? '응시료를 지원받아 국가시험에 도전해요.' : '국가시험을 보고 면허를 받아요.', 'book', cost ? { money: -cost } : {},
       'license', kind, '결과를 확인하고 곁에 있던 사람에게 먼저 소식을 전했어요.', {
-        need: { learning }, conditions: [], narration: `${title} 면허를 받고 기다려 준 사람에게 먼저 소식을 전했어요.`,
+        need, strictNeed: true, conditions: [], narration: `${title} 면허를 받고 기다려 준 사람에게 먼저 소식을 전했어요.`,
       }),
-    rest('조금 더 준비하기', '배움을 더 쌓아 나중에 다시 도전해요.', {}),
+    rest('조금 더 준비하기', '부족한 과목을 준비해서 다음에 다시 도전해요.', {}),
   ]);
 }
 
 function finishedSchool(path) {
   return path.school !== 'outside' || path.diploma;
+}
+
+// 판정은 내부 원값으로 하고, 진행표에 담는 숫자만 화면 단위로 바꿉니다.
+function statCheck(life, stat, minimum) {
+  const value = life.stats[stat] ?? 0;
+  return { id: stat, label: STATS[stat].label,
+    current: statNumber(stat, value), required: statNumber(stat, minimum),
+    unit: STATS[stat].unit ?? '점', met: value >= minimum };
+}
+
+const needText = need => Object.entries(need)
+  .map(([stat, minimum]) => `${STATS[stat].label} ${statText(stat, minimum)}`).join(' · ');
+
+const isAthlete = career => CAREERS[career]?.growth === 'athlete';
+const athleteYears = path => Object.entries(path.workYears ?? {})
+  .reduce((years, [id, count]) => years + (isAthlete(id) ? count : 0), 0);
+
+// 주전·스타로 승급한 뒤에도 선수로 뛴 전체 기간을 지도자 전직에 인정합니다.
+function tenureCheck(life, career, minimum) {
+  const path = pathOf(life);
+  const coaching = career === 'coach' && isAthlete(life.career);
+  const years = coaching ? athleteYears(path) : (path.workYears?.[life.career] ?? 0);
+  const label = coaching ? '운동선수 합산 경력' : `${CAREERS[life.career].title} 경력`;
+  return { id: 'years', label, current: years, required: minimum, unit: '년', met: years >= minimum };
 }
 
 // 현재 직위에서 바로 도전할 수 있는 승진·전직 목표와 달성 상태입니다.
@@ -523,23 +575,17 @@ export function careerGoals(life) {
   const path = pathOf(life);
   const current = CAREERS[life.career];
   if (!current) return [];
-  const years = path.workYears?.[life.career] ?? 0;
   const targets = Object.entries(CAREERS)
     .filter(([, job]) => job.promotionFrom === life.career && !job.legacyPromotion)
     .map(([career, job]) => ({ career, job,
       type: job.routeType === '전직' ? '전직' : job.routeType === '성장' ? '성장' : '승진',
       minYears: job.minYears ?? 0 }));
-  if (life.career === 'athlete' && life.age <= retirementAge('athlete')) {
+  if (isAthlete(life.career) && life.age <= retirementAge('athlete')) {
     targets.push({ career: 'coach', job: CAREERS.coach, type: '전직', minYears: 3 });
   }
   return targets.filter(({ career }) => life.age < retirementAge(career)).map(({ career, job, type, minYears }) => {
-    const checks = [{
-      id: 'years', label: `${current.title} 경력`, current: years, required: minYears,
-      unit: '년', met: years >= minYears,
-    }, ...Object.entries(job.need ?? {}).map(([stat, minimum]) => ({
-      id: stat, label: STATS[stat].label, current: life.stats[stat] ?? 0,
-      required: minimum, unit: STATS[stat].unit ?? '점', met: (life.stats[stat] ?? 0) >= minimum,
-    }))];
+    const checks = [tenureCheck(life, career, minYears),
+      ...Object.entries(job.need ?? {}).map(([stat, minimum]) => statCheck(life, stat, minimum))];
     if (job.requiresGraduate) {
       const fields = jobFields(job);
       const graduated = degreesOf(path).some(({ kind, field }) => kind === 'graduate' && fields.includes(field));
@@ -580,8 +626,8 @@ function careerCredentials(path, degrees) {
     stem: degrees.some(({ kind, field }) => kind !== 'college' && isStem(field)),
     biology: degrees.some(({ kind, field }) => kind !== 'college' && ['biology', 'science'].includes(field)),
     teaching: degrees.some(({ kind }) => kind === 'teaching'),
-    doctor: Number.isInteger(path.licenseAge),
-    nursing: Number.isInteger(path.nursingLicenseAge),
+    doctor: Number.isInteger(path.licenseAge) && degrees.some(({ kind }) => kind === 'medicine'),
+    nursing: Number.isInteger(path.nursingLicenseAge) && degrees.some(({ kind }) => kind === 'nursing'),
     caregiving: Number.isInteger(path.caregivingAge),
     sports: (path.sportYears ?? 0) >= 2,
     sportsCoach: Number.isInteger(path.sportsCoachCertificationAge),
@@ -614,17 +660,18 @@ export function careerInterestGoals(life, interests) {
     const active = currentTrack.has(career) && path.retired === null;
     let limit = job.latestStart ?? retirementAge(career) - 1;
     let need = { ...job.need };
-    let strict = job.militaryProfessional || (career === 'coach' && life.career === 'athlete');
+    let strict = job.militaryProfessional || (career === 'coach' && isAthlete(life.career));
     const checks = [];
     const notes = [];
+    let preparationNeed;
 
     if (career === 'idol') {
       const auditions = Object.entries(IDOL_GRADUATION_ART_MIN);
       const next = auditions.find(([age]) => Number(age) >= life.age);
       limit = Number(auditions.at(-1)[0]);
-      need = next ? { art: next[1], health: 1 + IDOL_AUDITION_HEALTH_COST } : {};
+      need = next ? { art: next[1] } : {};
       strict = true;
-      notes.push(`졸업 오디션 · ${auditions.map(([age, art]) => `${age}살 예술 ${art}점`).join(' · ')}`);
+      notes.push(`졸업 오디션 · ${auditions.map(([age, art]) => `${age}살 창의력 ${statText('art', art)}`).join(' · ')}`);
     } else if (career === 'militaryNco') {
       limit = 26;
       const enlisted = path.service?.status === 'serving' && path.service.kind === 'military';
@@ -641,26 +688,46 @@ export function careerInterestGoals(life, interests) {
       const program = CAREER_STUDIES[job.education];
       if (program && !met && path.program?.kind !== program && !degrees.some(({ kind }) => kind === program)) {
         const entry = universityChoice(program, life);
-        const thresholds = Object.entries(entry.need).map(([stat, minimum]) => `${STATS[stat].label} ${minimum}점`);
-        notes.push(`${PROGRAMS[program].label} 진학 기준 · ${thresholds.join(' · ')}`);
+        preparationNeed = entry.need;
+        const { label, lastAge } = PROGRAMS[program];
+        notes.push(`${label} 진학 기준 · ${needText(entry.need)} · ${lastAge}살까지`);
+        if (life.age > lastAge) limit = lastAge;
+      }
+      if (!met && LICENSES[program]) {
+        preparationNeed ??= LICENSES[program].need;
+        notes.push(`졸업 후 면허 시험 · ${needText(LICENSES[program].need)}`);
+      }
+      const exam = QUALIFICATION_EXAMS[job.education];
+      if (!met && exam) {
+        preparationNeed = exam.need;
+        notes.push(`고졸 이후 자격시험 · ${needText(exam.need)} · 응시료 ${moneyText(exam.fee)}`);
+      }
+      if (!met && job.education === 'sports') {
+        const sessions = [11, 13, 15, 17, 18].filter(age => age >= life.age);
+        notes.push(`팀 훈련 ${path.sportYears ?? 0}/2회 · 11·13·15·17·18살에 참여할 수 있어요.`);
+        if (sessions.length + (path.sportYears ?? 0) < 2) limit = life.age - 1;
       }
     }
-    if (career === 'coach' && life.career === 'athlete') {
-      const current = path.workYears?.athlete ?? 0;
-      checks.push({ label: '운동선수 경력', current, required: 3, unit: '년', met: current >= 3 });
-    }
+    if (career === 'coach' && isAthlete(life.career)) checks.push(tenureCheck(life, career, 3));
     if (job.latestStart) notes.push(`${job.latestStart}살까지 지원할 수 있어요.`);
     if (job.startup) {
-      need.money = Math.max(need.money ?? 0, job.startup + 1);
-      notes.push(`시작 비용 ${job.startup}코인`);
+      need.money = Math.max(need.money ?? 0, job.startup);
+      notes.push(`시작 비용 ${moneyText(job.startup)}`);
     }
+    const reductions = [];
     for (const [stat, minimum] of Object.entries(need)) {
-      const current = life.stats[stat] ?? 0;
       const required = careerStatMinimum(life, strict ? null : career, stat, minimum);
-      checks.push({ label: STATS[stat].label, current, required, unit: STATS[stat].unit ?? '점', met: current >= required });
+      checks.push(statCheck(life, stat, required));
+      if (required < minimum) reductions.push(`${STATS[stat].label} ${statText(stat, minimum - required)}`);
+    }
+    if (reductions.length && !active) {
+      const experience = careerExpertise(life, career) ? ` · ${careerTraitLabel(career)} 경험 포함` : '';
+      notes.push(`지원 기준 완화 · ${reductions.join(' · ')}${experience}`);
     }
     const closed = life.age > limit || path.retired !== null || (career === 'idol' && Number.isInteger(path.idolJoinedAt));
-    return { career, title: job.title, checks, notes, active, closed };
+    // 다음 준비 단계는 채용 조건에 중복해서 세지 않고, 활동 추천에만 씁니다.
+    const preparation = Object.entries(preparationNeed ?? {}).map(([stat, minimum]) => statCheck(life, stat, minimum));
+    return { career, title: job.title, checks, preparation, notes, active, closed };
   });
 }
 
@@ -683,15 +750,15 @@ function careerPlan(life, path) {
     const credential = job.education &&
       { label: CAREER_CREDENTIALS[job.education], met: credentials[job.education] };
     const explored = interests.some((field) => fields.includes(field)) || (career === 'athlete' && path.sportYears > 0);
-    const readyWithoutDegree = !credential && Object.entries(job.need ?? {}).every(([stat, minimum]) => life.stats[stat] >= minimum);
-    const advancement = Boolean(job.promotionFrom) || (career === 'coach' && life.career === 'athlete');
+    const readyWithoutDegree = !credential && Object.entries(job.need ?? {})
+      .every(([stat, minimum]) => life.stats[stat] >= careerStatMinimum(life, career, stat, minimum));
+    const advancement = Boolean(job.promotionFrom) || (career === 'coach' && isAthlete(life.career));
     if (job.specialty && !advancement && !credential?.met && !explored && !readyWithoutDegree) continue;
     const followsDream = fields.some((field) => dreamIncludes(dream, field));
-    const prerequisiteYears = job.minYears ?? (career === 'coach' ? 3 : 0);
+    const tenure = advancement && tenureCheck(life, career, job.minYears ?? 3);
     const conditions = [
       ...(credential ? [credential] : []),
-      ...(advancement ? [{ label: `${current.title} 경력 ${prerequisiteYears}년 이상`,
-        met: (path.workYears?.[life.career] ?? 0) >= prerequisiteYears }] : []),
+      ...(tenure ? [{ label: `${tenure.label} ${tenure.required}년 이상`, met: tenure.met }] : []),
       ...(job.requiresGraduate ? [{
         label: '관련 대학원 수료',
         met: degreesOf(path).some(({ kind, field }) => kind === 'graduate' && fields.includes(field)),
@@ -706,10 +773,10 @@ function careerPlan(life, path) {
     choices.push(pick(`work-${career}`, job.title, job.detail, job.mark, job.startup ? { money: -job.startup } : {}, {
       career, need: job.need, opportunity: Boolean(followsDream), careerGroup: advancement ? 'advancement' : 'other',
       strictNeed: advancement, conditions,
-      narration: advancement ? `경력과 준비를 인정받아 ${job.title}(으)로 새로운 단계를 시작했어요.`
+      narration: advancement ? `경력을 인정받고 ${job.title} 일을 맡았어요.`
         : followsDream ? `어릴 적 꿈을 떠올리며 ${job.title} 일을 시작했어요.`
         : `${job.title} 일을 시작하고 새 일터에서 첫날을 보냈어요.`,
-      after: advancement ? `그동안 쌓은 경력을 살려 ${job.title}(으)로 성장했어요.`
+      after: advancement ? `그동안 쌓은 경력을 살려 ${job.title} 일을 시작했어요.`
         : followsDream ? `어릴 때 고른 꿈을 떠올리며 ${job.title} 일을 시작했어요.`
         : `${job.title} 일을 시작했어요. 첫날은 누구나 떨려요.`,
     }));
@@ -717,11 +784,11 @@ function careerPlan(life, path) {
   if (!CAREERS[life.career]?.militaryProfessional && !path.militaryTraining && !path.program) {
     if (life.age >= 19 && life.age <= 26) {
       choices.push(pick('apply-military-nco', '육군 민간부사관 지원',
-        '고졸 이상 · 남녀 지원 가능 · 체력·학습 조건을 통과하고 1년의 양성교육을 거쳐 하사로 임관해요.',
+        '고졸 이상 · 남녀 지원 가능 · 운동 능력과 지식, 건강 기준을 통과하고 1년의 양성교육을 거쳐 하사로 임관해요.',
         'flag', {}, {
           action: { kind: 'military-recruit', value: 'nco-public' },
           need: CAREERS.militaryNco.need, strictNeed: true, careerGroup: 'other',
-          conditions: [{ label: '고졸 또는 검정고시', met: finishedSchool(path) }],
+          conditions: [{ label: CAREER_CREDENTIALS.school, met: finishedSchool(path) }],
           narration: '부사관 선발에 합격해 양성교육에 들어갔어요.',
         }));
     }
@@ -731,7 +798,7 @@ function careerPlan(life, path) {
         'flag', {}, {
           action: { kind: 'military-recruit', value: 'officer-ocs' },
           need: CAREERS.militaryOfficer.need, strictNeed: true, careerGroup: 'other',
-          conditions: [{ label: '4년제 대학 졸업', met: officerDegree(degrees) }],
+          conditions: [{ label: CAREER_CREDENTIALS.bachelor, met: officerDegree(degrees) }],
           narration: '학사사관 선발에 합격해 장교 양성교육을 받기로 했어요.',
         }));
     }
@@ -764,27 +831,19 @@ function educationPlan(life, path) {
   if (eligible && !degrees.some(({ kind }) => kind !== 'college')) {
     options.push(universityChoice('university', life));
     if (!completed('college')) options.push(universityChoice('college', life));
-    if (!isStem(dream)) options.push(universityChoice('university', life, true));
+    // 졸업 때의 꿈은 기본 전공만 정합니다. 다른 꿈을 기록했어도 연구 진로가 열려 있습니다.
+    if (studyFieldFor(dream) !== 'tech') options.push(universityChoice('university', life, 'tech'));
+    if (studyFieldFor(dream) !== 'science') options.push(universityChoice('university', life, 'science'));
   } else if (!eligible) options.push(examChoice());
   if (eligible && life.age === 19 && !life.career) options.push(universityChoice('academy', life));
   if (eligible && life.age >= 21 && life.age <= 24 &&
     degrees.some(({ kind }) => kind === 'college') && !life.career) {
     options.push(universityChoice('academy3', life));
   }
-  if (eligible && life.age <= 38 && !completed('medicine') &&
-    (dreamIncludes(dream, 'medical') || path.school === 'science' || path.school === 'gifted' || life.stats.learning >= 50)) {
-    options.push(universityChoice('medicine', life));
-  }
-  if (eligible && life.age <= 50 && !completed('nursing') &&
-    (['medical', 'people'].some((field) => dreamIncludes(dream, field)) || (life.stats.learning >= 38 && life.stats.bond >= 20))) {
-    options.push(universityChoice('nursing', life));
-  }
-  if (eligible && life.age <= 38 && !completed('pharmacy')) options.push(universityChoice('pharmacy', life));
-  if (eligible && life.age <= 38 && !completed('dentistry')) options.push(universityChoice('dentistry', life));
-  if (eligible && life.age <= 45 && !completed('physicalTherapy')) options.push(universityChoice('physicalTherapy', life));
-  if (eligible && life.age <= 38 && !completed('teaching') &&
-    (['people', 'education'].some((field) => dreamIncludes(dream, field)) || (life.stats.learning >= 42 && life.stats.bond >= 20))) {
-    options.push(universityChoice('teaching', life));
+  for (const kind of Object.values(CAREER_STUDIES)) {
+    if (eligible && life.age <= PROGRAMS[kind].lastAge && !completed(kind)) {
+      options.push(universityChoice(kind, life));
+    }
   }
   if (undergraduate(degrees) && !completed('graduate')) options.push(universityChoice('graduate', life));
   if (eligible && life.age >= 19) {
@@ -793,9 +852,7 @@ function educationPlan(life, path) {
     }
   }
   if (!path.training) options.push(universityChoice('training', life));
-  if (!Number.isInteger(path.caregivingAge) && (['people', 'medical'].some((field) => dreamIncludes(dream, field)) || life.stats.bond >= 28)) {
-    options.push(universityChoice('caregiving', life));
-  }
+  if (!Number.isInteger(path.caregivingAge)) options.push(universityChoice('caregiving', life));
   if (!options.length) return null;
   const title = life.age === 19 ? '학교 다음에는?' : path.service?.endedAt === life.age ? '복무를 마친 뒤' :
     path.degree?.age === life.age ? '졸업했어요' : '더 배울까요?';
@@ -814,11 +871,11 @@ function militaryPlan(life, path) {
     'service', 'start', '짐을 싸며 돌아와서 할 일을 적었어요.', { narration: '작은 짐을 챙겨 복무를 시작했어요.' })];
   choices.push(option('service-community', '마을에서 복무하기', '몸 상태에 맞춰 2년 동안 마을 일을 도와요.', 'house', {},
     'service', 'community', '마을에서 할 수 있는 일을 한 가지씩 배웠어요.',
-    { conditions: [{ label: `체력 ${COMMUNITY_HEALTH}점 이하`, met: life.stats.health <= COMMUNITY_HEALTH }],
+    { conditions: [{ label: `건강 ${COMMUNITY_HEALTH}점 이하`, met: life.stats.health <= COMMUNITY_HEALTH }],
       narration: '몸에 맞는 마을 일을 도우며 복무를 시작했어요.' }));
   choices.push(option('service-exempt', '몸 상태로 복무 면제 받기', '몸이 많이 약해서 치료와 일상을 이어가요.', 'heart', {},
     'service', 'exempt', '몸을 돌보며 지금의 생활을 이어가기로 했어요.',
-    { conditions: [{ label: '체력 20점 이하', met: life.stats.health <= 20 }],
+    { conditions: [{ label: '건강 20점 이하', met: life.stats.health <= 20 }],
       narration: '몸을 돌보며 익숙한 일상을 이어가기로 했어요.' }));
   const graduation = age + (path.program?.remaining ?? 0);
   if (graduation > age + 1 && graduation <= SERVICE_LIMIT) {
@@ -841,6 +898,18 @@ function serving(life, path) {
   const last = path.service.until === life.age + 1;
   const community = path.service.kind === 'community';
   const title = `${community ? '마을 복무' : '복무'} ${last ? '마지막 해' : '첫해'}`;
+  if (last) {
+    const wrote = life.history?.some(h=>h.decisionAge===life.age-1 && h.choiceId==='service-letter');
+    return scene(title, '떠나기 전, 이곳에 두고 갈 것과 가져갈 것을 골라요.', [
+      pick('service-letter', community ? '이웃에게 작별 인사 건네기' : wrote ? '첫 편지의 답장 다시 읽기' : '집으로 돌아갈 날짜 알리기',
+        community ? '매일 얼굴을 마주치던 이웃에게 인사해요.' : '집을 떠날 때보다 내 마음이 얼마나 바뀌었는지 적어요.',
+        'link',{bond:2,joy:2},{narration:community ? '다음에는 일하러 말고 놀러 오라는 말을 들었어요.' : '돌아가면 첫 끼에 뭐가 먹고 싶냐는 답이 왔어요.'}),
+      pick('service-study','다음 사람에게 남길 안내서 쓰기','처음 와서 헤맸던 일을 떠올리며 요령을 적어요.',
+        'book',{learning:3,bond:2},{narration:'처음 온 동료가 내 공책을 펼쳐 들고 일을 시작했어요.',stress:2,connection:4}),
+      {...rest('마지막 저녁에 함께 사진 찍기','서로의 연락처를 교환하고 기념사진을 남겨요.'),
+        connection:6,narration:'사진을 보내자마자 누가 눈을 감았는지 두고 한참 웃었어요.'},
+    ]);
+  }
   return scene(title,
     last ? '복무를 마치고 다시 내 일상으로 돌아가요.' : '새로운 생활에 익숙해지는 중이에요.', [
       pick('service-letter', community ? '이웃과 이야기 나누기' : '가족에게 편지 쓰기',
@@ -917,7 +986,7 @@ function relationships(life) {
     return scene('멀어진 마음', `${path.romance?.name ?? '연인'}와 요즘 대화가 줄었어요. 관계를 돌아볼 때예요.`, [
       pick('make-up', '솔직하게 대화하기', '마음에 담아 둔 이야기를 나눠요.', 'heart', { bond: 2, joy: 1 },
         { affection: 12, narration: '서운했던 일을 꺼내고 서로의 말을 들었어요.' }),
-      option('part', '헤어지기', '각자의 길로 돌아가기로 해요.', 'leaf', { joy: -2 },
+      option('part', '멀어진 마음을 인정하고 헤어지기', '각자의 길로 돌아가기로 해요.', 'leaf', { joy: -2 },
         'partner', 'end', '함께한 날들에 고마움을 전했어요.'),
     ]);
   }
@@ -930,18 +999,25 @@ function relationships(life) {
       43:['서로 다른 하루','하루를 시작하는 시간이 달라요. 함께 살면 어떨까요?','각자의 생활 리듬 지키기','서로의 일정표에 둘만의 저녁을 먼저 표시했어요.'],
       55:['오래 함께할 방식','앞으로 어디서 누구와 늙어 갈지 생각해요.','각자 살며 곁을 지키기','서로의 연락처에 가장 먼저 전화할 사람으로 이름을 올렸어요.'],
     }[age];
-    return scene(headline, `${loved}와 만난 지 ${age-path.partner}년. ${talk} 결혼에는 20코인이 필요해요.`, [
-      option('marry', '결혼하기', '결혼식과 새 살림에 20코인을 써요. 결혼 후 맞벌이 가계를 꾸려요.', 'heart',
-        { bond: 6, joy: 6, money: -20 }, 'marry', true,
+    const [wedding, vow, part, goodbye] = {
+      29:['결혼하고 살림 합치기','식탁에 둘이 고른 그릇을 나란히 올렸어요.','함께 살기 전 헤어지기','집을 보러 다니며 바라는 삶이 많이 다르다는 걸 알았어요.'],
+      32:['결혼하고 집 열쇠 나누기','같은 열쇠를 서로의 고리에 달아 줬어요.','열쇠를 돌려주고 헤어지기','현관에 남은 내 슬리퍼만 가방에 넣었어요.'],
+      36:['생활비를 합치고 결혼하기','결혼식 날, 첫 공동 지출은 돌아가는 길에 산 아이스크림이었어요.','함께 쓰던 돈을 정리하고 헤어지기','둘이 다녔던 가게 이름이 줄줄이 나왔어요. 마지막 계산은 천천히 했어요.'],
+      43:['둘만의 약속을 정하고 결혼하기','일정이 달라도 일주일에 한 번은 같이 아침을 먹기로 했어요.','각자의 일상으로 돌아가 헤어지기','서로 쉬는 날을 맞추느라 동그라미 쳐 둔 달력을 한참 봤어요.'],
+      55:['앞으로의 삶을 함께하기로 하고 결혼하기','서로의 젊은 시절 사진까지 한 앨범에 모았어요.','오랜 연애를 마치고 헤어지기','함께 늙어 갈 약속은 못 했지만 그동안의 고마움은 꼭 전했어요.'],
+    }[age];
+    return scene(headline, `${loved}와 만난 지 ${age-path.partner}년. ${talk} 결혼에는 1,500만원이 필요해요.`, [
+      option('marry', wedding, '결혼식과 새 살림에 1,500만원을 써요. 결혼 후 맞벌이 가계를 꾸려요.', 'heart',
+        { bond: 6, joy: 6, money: -3 }, 'marry', true,
         `${loved}와 함께 살아갈 약속을 했어요.`, {
-          conditions: [{ label: '애정 65점 이상', met: (path.romance?.affection ?? 70) >= 65 }],
-          affection: 5, narration: `${loved}와 결혼식을 열었어요.`,
+          conditions: [{ label: '애정이 다정함 이상', met: (path.romance?.affection ?? 70) >= 65 }],
+          affection: 5, narration: `${loved}와 결혼했어요. ${vow}`,
         }),
       pick('keep-dating', wait, '결혼을 미루고 계속 만나요.', 'heart', { bond: 4, joy: 3 },
         { affection: 4,narration:line }),
-      option('part', '헤어지기', '함께한 시간을 기억하고 각자의 길을 가요.', 'leaf', { health: 2, joy: -2 },
+      option('part', part, '함께한 시간을 기억하고 각자의 길을 가요.', 'leaf', { health: 2, joy: -2 },
         'partner', 'end', '헤어지고도 그 사람이 집에 잘 닿았으면 했어요.',
-        { narration: '함께한 날들에 고마움을 전하고 각자의 길을 걷기로 했어요.' }),
+        { narration: goodbye }),
     ]);
   }
   if (path.married !== null && path.children.length < 2 && [31, 34, 37, 40].includes(age) &&
@@ -954,12 +1030,18 @@ function relationships(life) {
       40: ['앞으로의 가족 모습', '서로의 바람 듣기', '말없이 고민하던 이유를 알자 어깨에 들어간 힘이 풀렸어요.', '지금의 일상 기념하기', '평범한 아침에 찍은 가족사진을 식탁 옆에 걸었어요.'],
     }[age];
     const waited = life.history?.some(h => h.choiceId === 'later-family' && h.decisionAge > (path.children[0] ?? path.married));
+    const [birthTitle, birthDetail, birthLine] = {
+      31:['첫아이 맞이하기','번갈아 쉴 시간을 정하고 아기를 맞아요.','내 첫 당번에 아이가 내내 깨어 있었어요. 아침이 다 돼서야 내 품에서 잠들었어요.'],
+      34:[second?'첫째와 함께 동생 맞이하기':'아기 방을 꾸리고 첫아이 맞이하기','방 하나를 비우고 아기 이불을 펴요.',second?'첫째가 동생 옆에 자기 인형을 살짝 놓았어요.':'작은 이불 가운데 아기를 눕히고 우리도 양옆에 나란히 누웠어요.'],
+      37:[second?'둘째를 위해 살림 다시 짜기':'육아비를 마련하고 첫아이 맞이하기','생활비에서 아이를 위해 쓸 돈을 따로 떼어 두었어요.',second?'첫째가 물려준 옷을 입히니 그때도 이렇게 작았나 싶었어요.':'가계부 첫 장에 아기 이름을 쓰다가 글씨가 살짝 번졌어요.'],
+      40:[second?'둘째와 네 식구 되기':'첫아이와 세 식구 되기','둘이 오래 나눈 이야기를 뒤로하고 아이를 맞아요.',second?'새 가족사진을 찍는데 첫째가 동생 손부터 잡았어요.':'처음 셋이서 찍은 사진이 흔들렸어요. 그래도 그 사진을 골라 걸었어요.'],
+    }[age];
     return scene(topic, (waited ? '미뤄 뒀던 이야기를 꺼내요. ' : '') +
       (second ? '첫째에게 동생이 생긴다면 우리 하루가 어떻게 달라질까요?' : '우리 둘이 아이를 맞이할 준비가 됐을까요?'), [
-      option('have-child', second ? '둘째 맞이하기' : '첫아이 맞이하기', '아이를 돌볼 시간과 돈을 준비해요.', 'sprout',
-        { money: -9, health: -3, bond: 6, joy: 5 }, 'child', true,
+      option('have-child', birthTitle, birthDetail, 'sprout',
+        { money: -0.5, health: -3, bond: 6, joy: 5 }, 'child', true,
         second ? '첫째가 동생 옆에 자기 인형을 살짝 놓았어요.' : '작은 손이 내 손가락을 꼭 붙들었어요.',
-        { narration: second ? '둘째를 안고 첫째와 눈높이를 맞췄어요.' : '처음으로 내 아이를 품에 안았어요.' }),
+        { narration: birthLine }),
       pick('later-family', later, '아이를 맞을지 결정은 미루고 준비부터 해요.', 'clock',
         { health: 2, bond: 3 }, { narration: plan }),
       { ...rest(pause, '지금 곁에 있는 가족과 시간을 보내요.'), narration: weekend },
@@ -991,37 +1073,72 @@ function relationships(life) {
   return null;
 }
 
-const HOME_NAMES = { rent: '월세집', lease: '전셋집', own: '내 집' };
+const HOME_NAMES = { rent: '월세집', shared: '공유 주택', lease: '전셋집', own: '내 집' };
 const LEASE_DEPOSIT = 36;
+const HOUSE_PRICE = 80;
+const ANNUAL_RENT = 0.96;
+const SHARED_RENT = 0.48;
+const RENT_MOVE_FEE = 0.2;
+const LEASE_MOVE_FEE = 0.4;
 
 function housing(life, path) {
   const age = life.age;
   const home = path.home;
   const first = !home && [23, 28].includes(age);
+  const leaveShared = home?.kind === 'shared' && age === 28;
   const buying = home?.kind !== 'own' && [33, 39, 47].includes(age);
   const moving = [54, 68].includes(age);
-  if (!first && !buying && !moving) return null;
+  if (!first && !leaveShared && !buying && !moving) return null;
   const refund = home?.deposit ?? 0;
   const move = (id, title, detail, cost, kind, effect, after, narration) =>
-    option(id, title, detail, 'house', { money: refund - cost, ...effect }, 'move', kind, after, { narration });
+    option(id, title, detail, 'house', { money: roundMoney(refund - cost), ...effect }, 'move', kind, after, { narration });
   const choices = home?.kind === 'own' ? [
-    move('move-home', '다른 집으로 옮기기', '집을 바꿔 편한 곳으로 이사해요.', 16, 'own', { joy: 6, health: 3 },
+    move('move-home', '다른 집으로 옮기기', '값이 비슷한 집으로 옮기고 중개비와 이사비를 내요.', 2.6, 'own', { joy: 6, health: 3 },
       '새 집에서 창문을 열었어요. 골목 소리가 예전과 달랐어요.', '이삿짐을 내려놓고 새 집의 창문부터 열었어요.'),
-    pick('fix-home', '지금 집 고치기', '오래 산 집을 더 편하게 만들어요.', 'house', { money: -9, joy: 4, health: 2 }),
+    pick('fix-home', '지금 집 고치기', '오래 산 집을 더 편하게 만들어요.', 'house', { money: -1, joy: 4, health: 2 }),
   ] : [
     move('rent-room', home ? '월세집으로 이사하기' : '월세집 구하기',
-      home?.kind === 'rent' ? '이사 뒤에도 해마다 월세 2코인을 내요.' :
-        refund ? '전세금을 돌려받고 월세집으로 옮겨요.' : '처음에 이사비를 내고 해마다 월세를 내요.', 8, 'rent', { joy: 3, health: 2 },
+      `${refund ? '전세금을 돌려받고 ' : ''}이사비 ${moneyText(RENT_MOVE_FEE)}을 내요. 월세는 매달 ${moneyText(ANNUAL_RENT / 12)}이에요.`,
+      RENT_MOVE_FEE, 'rent', { joy: 3, health: 2 },
       '새 집의 첫날 밤엔 커튼을 달아야겠다는 생각이 났어요.', '월세집에 짐을 풀고 창에 달 커튼을 골랐어요.'),
     move('lease-home', home?.kind === 'lease' ? '다른 전셋집으로 옮기기' : '전셋집 구하기',
-      '맡겨 둔 돈은 이사할 때 돌려받아요.', LEASE_DEPOSIT + 4, 'lease', { joy: 5, health: 2 },
+      `전세금 ${moneyText(LEASE_DEPOSIT)}은 이사할 때 돌려받아요. 이사비는 ${moneyText(LEASE_MOVE_FEE)}이에요.`,
+      LEASE_DEPOSIT + LEASE_MOVE_FEE, 'lease', { joy: 5, health: 2 },
       '처음 내 열쇠로 문을 열었어요.', '전셋집 열쇠를 받아 새 현관문을 열었어요.'),
   ];
+  // 보증금과 이사비를 한 번에 내기 힘들 때도 독립할 수 있습니다.
+  if (!home || home.kind === 'rent') {
+    const hasSchoolChild = path.children.some(born => age - born >= 7 && age - born < 19);
+    const [title, offer, line] = {
+      23: ['친구와 첫 월세 나누기', '친구가 방이 하나 남는대요.',
+        '둘이 짐을 다 옮기고 상자를 식탁 삼아 첫 저녁을 먹었어요.'],
+      28: ['또래들과 저녁 식탁 나누기', '퇴근 시간이 비슷한 또래들이 요리 당번을 찾고 있어요.',
+        '내 첫 요리 당번 날, 서툰 감자볶음까지 싹 비워 줬어요.'],
+      33: ['이웃과 마당을 함께 가꾸는 집으로 이사하기', '꽃밭을 돌보는 이웃이 빈방을 보여 줬어요.',
+        '이삿날 옆방에서 흙 묻은 장갑 한 켤레와 모종을 건네줬어요.'],
+      39: hasSchoolChild
+        ? ['등굣길을 함께할 가족 곁에 살기', '같은 학교에 다니는 아이네가 집을 같이 쓰자고 해요.',
+          '두 집 아이들이 현관에서 신발을 신으며 서로 기다려 줬어요.']
+        : ['정류장 앞에서 이웃과 집 나누기', '늘 같은 버스를 타던 이웃이 방을 소개했어요.',
+          '이제 아침 인사는 정류장 대신 부엌에서 해요.'],
+      47: ['옥상에 빨래를 널 수 있는 집 고르기', '위층 세입자가 볕이 드는 옥상으로 안내해 줬어요.',
+        '갑자기 비가 온 날, 내 빨래까지 걷어 둔 이웃에게 수박을 썰어 갔어요.'],
+      54: ['시장 단골들과 공동 부엌 꾸리기', '시장에서 자주 만난 사람들이 한집에 빈방을 냈어요.',
+        '콩나물을 한 봉지씩 사던 이웃들이 이제 한 바구니를 나눠 먹어요.'],
+      68: ['오랜 이웃과 문턱 없는 집에 살기', '오랜 이웃이 장바구니를 그대로 밀고 들어갈 집을 찾아냈어요.',
+        '문 앞에 나란히 세운 장바구니 두 개에 구분하기 좋게 리본을 묶었어요.'],
+    }[age];
+    choices.push(move('share-home', title,
+      `${offer} 보증금과 이사비 없이 매달 ${moneyText(SHARED_RENT / 12)}씩 내요.`,
+      0, 'shared', { joy: 2, bond: 3 }, '', line));
+  }
   if (buying || (moving && home?.kind !== 'own')) {
-    choices.unshift(move('buy-home', '내 집 사기', refund ? '돌려받는 전세금을 집값에 보태요.' : '오래 모은 돈으로 집을 사요.', 80, 'own', { joy: 9, bond: 3 },
+    choices.unshift(move('buy-home', '내 집 사기',
+      refund ? `집값 ${moneyText(HOUSE_PRICE)}에 돌려받은 전세금 ${moneyText(refund)}을 보태요.` : '오래 모은 돈으로 집을 사요.',
+      HOUSE_PRICE, 'own', { joy: 9, bond: 3 },
       '처음으로 벽에 못을 박고, 오래 간직한 사진을 걸었어요.', '오래 모은 돈으로 집을 사고 벽에 아끼던 사진을 걸었어요.'));
   }
-  // Costs and move actions stay the same. The reason to move changes with age.
+  // 같은 이사라도 나이와 가족에 따라 동기가 달라져요.
   const [headline,detail,rent,lease,buy,stay,settled]={
     23:['처음 집 구하기','이제 내 열쇠로 문을 열고 싶어요. 짐이라곤 상자 세 개뿐이에요.','월세집 구하기','전셋집 구하기',null,'지금 집에서 지내기','당장 필요한 살림부터 상자에 하나씩 모았어요.'],
     28:['독립을 다시 생각한 날','밤늦게도 눈치 보지 않고 불을 켤 수 있는 방이 있으면 좋겠어요.','작은 월세방에서 독립하기','방 두 칸 전세 얻기',null,'독립 자금 더 모으기','방을 보러 다닌 덕에 필요한 돈이 얼마인지 알게 됐어요.'],
@@ -1031,12 +1148,15 @@ function housing(life, path) {
     54:['오래 머물 동네','이삿짐을 줄여 보려다가 자주 만나는 사람들 얼굴이 떠올랐어요.','시장 옆 월세로 옮기기','친한 이웃 곁에 전세 얻기','마당 있는 작은 집 사기','이웃들과 계속 살기','버릴 짐을 나누다가 이웃들과 해 질 때까지 얘기했어요.'],
     68:['계단을 오르며 든 생각','한 손에 장바구니를 들고도 편히 드나들 집을 생각해요.','낮은 층 월세로 옮기기','승강기 있는 전세 고르기','문턱 낮은 집 사기','익숙한 집에 더 머물기','새 집을 고르는 대신 현관에 신발 신을 의자를 놨어요.'],
   }[age];
-  choices.push({...rest(stay,'이사 비용을 쓰지 않고 살던 곳에 남아요.'),narration:settled});
+  choices.push({...rest(leaveShared ? '친구와 계속 살기' : stay,
+    '이사 비용을 쓰지 않고 살던 곳에 남아요.'),
+    narration: leaveShared ? '이삿날 상자 위에서 밥을 먹던 친구와 처음으로 식탁을 골랐어요.' : settled});
   const names={'rent-room':rent,'lease-home':lease,'buy-home':buy,
     'move-home':age===68?'계단 적은 집으로 이사하기':'이웃과 가까운 집으로 옮기기',
     'fix-home':age===68?'현관에 경사로 놓기':'지금 집 고치기'};
   const prior=home?.at!=null ? home.at+'살에 고른 '+HOME_NAMES[home.kind]+'에 살고 있어요. ' : '';
-  return scene(headline,prior+detail,choices.map(c=>names[c.id] ? {...c,title:names[c.id],
+  const prompt = leaveShared ? '첫 월세를 반씩 냈던 친구가 새 계약서를 내밀었어요. 이제 혼자 살아 볼까요?' : detail;
+  return scene(headline,prior+prompt,choices.map(c=>names[c.id] ? {...c,title:names[c.id],
     ...(c.id!=='buy-home' && {narration:({
       'rent-room':'월세 계약을 마치고 '+['새 동네 지도를 펼쳤어요.','가장 먼저 스탠드를 샀어요.','골목의 고양이에게 인사했어요.','버스 오는 시간을 재 봤어요.','볕 드는 자리에 화분을 놓았어요.','시장까지 장 보러 걸어갔어요.','가볍게 현관을 드나들었어요.'][[23,28,33,39,47,54,68].indexOf(age)],
       'lease-home':['전셋집 현관문을 내 열쇠로 처음 열었어요.','빈 방에 놓을 책장부터 골랐어요.','새 동네까지 짐을 옮기며 골목 이름을 익혔어요.','한결 짧아진 길 덕에 아침에 여유가 생겼어요.','바닥에 길게 드는 볕을 따라 빨래를 널었어요.','옆집에서 이삿짐을 함께 풀어 줬어요.','두 손에 짐을 들고도 편하게 올라왔어요.'][[23,28,33,39,47,54,68].indexOf(age)],
@@ -1056,17 +1176,18 @@ function retirementScene(life, mandatory) {
     65: ['오래 해 온 일을 더 이어 갈까?', '이제 일터에서 물러나기', '마지막으로 일터의 문을 나서며 한 번 더 뒤를 돌아봤어요.', '내 일의 다음 장 준비하기', '함께 일하는 사람들과 새로 배울 일부터 골랐어요.'],
   }[life.age] ?? [];
   const options = [
-    option('retire', mandatory ? '정년 퇴직하기' : retire,
+    option('retire', mandatory ? job.title + ' 정년 퇴직하기' : retire,
       '직장 수입이 끝나고 기본 은퇴 수입을 받아요. 모아 둔 노후 저축의 수령 방식은 은퇴 후 선택해요.',
       'leaf', { health: 4, joy: 4 }, 'retire', true,
       '일터에 마지막 인사를 건넸어요.',
       { narration: mandatory ? `${job.title} 생활을 마치고 마지막 퇴근길에 올랐어요.` : leave }),
   ];
-  if (life.career === 'athlete' && (life.path.workYears?.athlete ?? 0) >= 3) {
-    options.push(pick('coach-transition', '운동 지도자로 전직하기',
+  if (isAthlete(life.career) && athleteYears(life.path) >= 3) {
+    options.push(pick('coach-transition', mandatory ? '은퇴 후 지도자로 새 팀 맡기' : '선수 생활 대신 지도자 도전하기',
       '선수 경험을 살려 다른 사람을 가르쳐요. 운동 지도자는 65세까지 일할 수 있어요.',
       'flag', { bond: 3, joy: 4 },
-      { career: 'coach', need: { health: 45, bond: 28 },
+      { career: 'coach', need: CAREERS.coach.need, strictNeed: true,
+        conditions: [{ label: CAREER_CREDENTIALS.sportsCoach, met: Number.isInteger(life.path.sportsCoachCertificationAge) }],
         narration: '선수로 뛰던 곳에서 이제는 후배들을 지도하기 시작했어요.' }));
   }
   if (!mandatory) {
@@ -1079,7 +1200,7 @@ function retirementScene(life, mandatory) {
   const reminder = last ? `${last.decisionAge}살에는 ‘${last.title}’로 마음을 정했어요. ` : '';
   return scene(mandatory ? `${job.title} 정년의 날` : title,
     mandatory ? `${job.title} 정년인 ${age}세가 되었어요. 은퇴하거나 다른 일을 시작할 준비를 해요.`
-      : reminder + '노후 자금과 체력을 살피고 앞으로의 일을 골라요.', options);
+      : reminder + '노후 자금과 건강을 살피고 앞으로의 일을 골라요.', options);
 }
 
 function laterLife(life, path) {
@@ -1107,7 +1228,7 @@ function laterLife(life, path) {
     ]);
   }
   if (life.career && path.retired === null &&
-    ([55, 60, 65].includes(age) || (life.career === 'athlete' && age === 35))) {
+    ([55, 60, 65].includes(age) || (isAthlete(life.career) && age === 35))) {
     if (age < retirementAge(life.career)) return retirementScene(life, false);
   }
   if ([52, 62, 72, 80, 88].includes(age)) {
@@ -1171,17 +1292,23 @@ function dateActivities(life) {
 
 function investmentOffer(life) {
   const amount = life.age < 65 ? 12 : 8;
+  const returns = kind => {
+    const { multipliers } = INVESTMENT_PRODUCTS[kind];
+    const min = moneyText(amount * Math.min(...multipliers));
+    const max = moneyText(amount * Math.max(...multipliers));
+    return `${moneyText(amount)} 투자 · 2년 뒤 ${min === max ? min : min + '~' + max} 수령`;
+  };
   const options = [
     option('invest-bond', '안정형 국채에 투자하기',
-      `${amount}코인 투자 · 2년 뒤 ${Math.round(amount * 1.1)}코인 수령 · 게임 내 원금 보장`,
+      `${returns('bond')} · 게임 내 원금 보장`,
       'coin', { money: -amount }, 'investment', { kind: 'bond', amount },
       '안정적인 투자를 선택하고 2년 뒤 받을 돈을 기다리기로 했어요.'),
     option('invest-fund', '분산형 펀드에 투자하기',
-      `${amount}코인 투자 · 2년 뒤 ${Math.round(amount * 0.75)}~${Math.round(amount * 1.45)}코인 수령 · 손실 가능`,
+      `${returns('fund')} · 손실 가능`,
       'book', { money: -amount }, 'investment', { kind: 'fund', amount },
       '여러 자산에 나누어 투자하고 2년 뒤 결과를 기다리기로 했어요.'),
     option('invest-stocks', '성장주에 투자하기',
-      `${amount}코인 투자 · 2년 뒤 ${Math.round(amount * 0.4)}~${Math.round(amount * 2)}코인 수령 · 큰 손실도 가능`,
+      `${returns('stocks')} · 큰 손실도 가능`,
       'spark', { money: -amount }, 'investment', { kind: 'stocks', amount },
       '위험을 감수하고 성장주에 투자했어요. 2년 뒤 결과를 기다리기로 했어요.'),
     option('rest', '현금으로 보유하기', '돈을 투자하지 않고 그대로 보유해요.',
@@ -1191,26 +1318,34 @@ function investmentOffer(life) {
     '노후 저축과 별도로 2년만 투자해요. 수익이나 손실은 만기 때 자금에 반영돼요.', options);
 }
 
-function savingsOffer(life) {
-  const path = pathOf(life);
-  const current = Math.max(0, Math.floor(path.savings?.annual ?? 0));
-  const review = path.savingsReview;
-  const increase = Boolean(review && life.age >= review.at);
-  const amounts = current > 0 && increase ? [current, current + 1, current + 2, current + 4] : [0, 1, 2, 4];
-  const title = increase ? `연봉이 ${review.from} → ${review.to}코인으로 올랐어요! 노후 적금은?`
-    : '노후 적금 가입 안내';
-  const detail = increase
-    ? current ? `현재 매년 ${current}코인을 저축 중이에요. 유지하거나 증액할 수 있어요.`
-      : '이제 수입이 생겼어요. 노후 적금에 가입해 매년 일부를 모아 볼까요?'
-    : '지금 가입 여부와 매년 납입액을 직접 고릅니다. 매년 납입하면 연 4% 복리가 붙고, 활동을 마쳐도 적금은 유지돼요.';
-  return scene(title, detail, amounts.map((amount) => {
-    const label = amount === 0 ? '이번에는 저축하지 않기' :
-      current > 0 && amount === current ? `현재 금액 유지 (${amount}코인)` :
-      current > 0 ? `매년 ${amount}코인으로 증액` : `매년 ${amount}코인 저금`;
-    const explanation = amount ? `매년 ${amount}코인을 적립해요. 기존 적금 잔액은 유지되고 4% 복리가 붙어요.`
+function savingsOffer(life, shortfall = false) {
+  const { savings, savingsReview: review } = pathOf(life);
+  const current = savings?.annual ?? 0;
+  const raise = review && life.age >= review.at;
+  const lower = current > 1 ? Math.floor(current / 2) : 0;
+  const amounts = !current ? [0, 1, 2, 4] : shortfall
+    ? [...new Set([current, lower, 1, 0])]
+    : [current, current + 1, current + 2, current + 4, ...(lower ? [lower] : []), 0];
+  const title = shortfall ? '올해도 같은 금액을 저축할까?'
+    : raise ? `연봉이 ${moneyText(review.from)}에서 ${moneyText(review.to)}으로 올랐어요. 노후 적금은?`
+      : '노후 적금 가입 안내';
+  const detail = shortfall
+    ? `생활비를 빼면 올해 목표인 ${moneyText(current)}을 다 넣기 어려워요. 납입을 쉬어도 모아 둔 돈에는 이자가 붙어요.`
+    : current ? `매년 ${moneyText(current)}을 저축하고 있어요. 앞으로는 얼마씩 모을까요?`
+      : '매년 얼마씩 모을까요? 은퇴 전까지 쌓인 돈에 연 4% 복리가 붙어요.';
+  return scene(title, detail, amounts.map(amount => {
+    const pause = !amount && (current || savings?.balance);
+    const label = amount === 0 ? (pause ? '납입 잠시 멈추기' : '이번에는 저축하지 않기')
+      : amount === current ? `현재 금액 유지 (연 ${moneyText(amount)})`
+      : current ? `매년 ${moneyText(amount)}으로 ${amount < current ? '감액' : '증액'}`
+      : `매년 ${moneyText(amount)} 저금`;
+    const explanation = amount ? '생활비와 올해 쓴 돈을 뺀 뒤 남은 자금 안에서만 납입해요. 기존 잔액은 그대로 쌓여요.'
+      : pause ? '기존 잔액은 연 4% 복리로 유지돼요. 다음에 연봉이 오르면 다시 납입할 수 있어요.'
       : '당장은 저축하지 않아도 다음에 연봉이 오르면 다시 선택할 수 있어요.';
+    const after = amount ? `해마다 ${moneyText(amount)}씩 적금에 넣기로 했어요.`
+      : pause ? '모아 둔 돈은 그대로 두고 새 납입만 멈췄어요.' : '이번에는 저축을 하지 않기로 했어요.';
     return option(amount ? `save-${amount}` : 'save-none', label, explanation, amount ? 'coin' : 'leaf',
-      {}, 'saving', amount, amount ? `해마다 ${amount}코인씩 적금에 넣기로 했어요.` : '이번에는 저축을 하지 않기로 했어요.');
+      {}, 'saving', amount, after, shortfall ? { budgetReview: true } : {});
   }));
 }
 
@@ -1220,12 +1355,12 @@ function retirementPaymentChoice(life) {
   const annuity = retirementPayout(account);
   const finalYear = retirementPayout(account, RETIREMENT_YEARS - 1);
   return scene('모아 둔 노후 저축을 어떻게 받을까?',
-    `총 ${savingsBalance(account)}코인이 모였어요. 일시금은 세금 25%, 연금은 세금 5%가 적용돼요.`, [
+    `총 ${moneyText(savingsBalance(account))}이 모였어요. 게임에서 일시금은 25%, 연금은 5%를 세금으로 내요.`, [
       option('savings-lump', '한꺼번에 받기',
-        `지금 ${lump}코인 수령 · 세금 등 ${retirementTax(account, 'lump')}코인 공제`,
+        `지금 ${moneyText(lump)} 수령 · 세금 ${moneyText(retirementTax(account, 'lump'))} 공제`,
         'coin', { money: lump }, 'savings-payout', 'lump', '모은 돈을 한 번에 찾아 앞으로의 생활을 준비했어요.'),
       option('savings-pension', '10년 동안 나눠 받기',
-        `10년간 매년 ${annuity === finalYear ? annuity : `${finalYear}~${annuity}`}코인 · 세금 ${retirementTax(account, 'pension')}코인`,
+        `매년 ${annuity === finalYear ? moneyText(annuity) : `${moneyText(finalYear)}~${moneyText(annuity)}`} · 총세금 ${moneyText(retirementTax(account, 'pension'))}`,
         'coin', {}, 'savings-payout', 'pension', '노후 저축을 10년 동안 나누어 받기로 했어요.'),
     ]);
 }
@@ -1234,7 +1369,7 @@ export function bonusScene(life, done) {
   const age = life.age;
   const path = pathOf(life);
   if (path.illness && !done.includes('illness')) return { ...illnessCare(path), key: 'illness', fallback: 'rest' };
-  if (path.retired !== null && path.savings?.balance > 0 &&
+  if (retiredSince(life) !== null && path.savings?.balance > 0 &&
     !path.savings.payoutMode && !done.includes('savings-payout')) {
     return { ...retirementPaymentChoice(life), key: 'savings-payout', fallback: 'savings-pension' };
   }
@@ -1246,8 +1381,10 @@ export function bonusScene(life, done) {
     const reason = path.idolExitPending?.reason ??
       (life.career === 'idol' ? '연습생 계약 기간이 끝났어요.'
         : '공연 활동을 마칠 시기가 되었어요. 새로운 진로도 열려 있습니다.');
-    const savingText = path.savings?.annual > 0
-      ? `노후 적금 ${Math.floor(path.savings.balance ?? 0)}코인은 계속 유지돼요.`
+    const savingText = path.savings?.annual === 0 && savingsBalance(path.savings) > 0
+      ? `납입을 멈춘 노후 적금 ${moneyText(savingsBalance(path.savings))}은 그대로 남아요.`
+      : path.savings?.annual > 0
+      ? `노후 적금 ${moneyText(savingsBalance(path.savings))}은 계속 유지돼요.`
       : '가입된 노후 적금이 없어요. 이후 다른 직업을 시작하면 가입할 기회가 있어요.';
     return { ...scene('마지막 무대 · 다음 길 고르기',
       `${reason} 인생 전체의 은퇴가 아니에요. 활동을 정리하면 학교와 새 직업을 선택할 수 있어요. ${savingText}`, [
@@ -1266,7 +1403,7 @@ export function bonusScene(life, done) {
   if (life.career === 'idol' && (path.workYears?.idol ?? 0) >= 3 &&
     age >= 15 && age < retirementAge('idol') && !done.includes('idol-debut')) {
     return { ...scene('연습생 데뷔 심사', '무대 준비가 되었는지 확인해요. 기준을 넘으면 신인 아이돌로 데뷔할 수 있어요.', [
-      option('idol-debut-now', '신인 아이돌로 데뷔하기', '3년 이상의 연습 경험과 예술·체력이 필요해요. 관계는 팀 훈련으로도 쌓입니다.',
+      option('idol-debut-now', '신인 아이돌로 데뷔하기', '연습생으로 3년을 채우고 무대와 팀 활동을 준비해요.',
         'spark', {}, 'idol-promotion', 'rookieIdol', '정식 그룹으로 데뷔했어요.',
         { need: CAREERS.rookieIdol.need, strictNeed: true,
           conditions: [{ label: '연습생 경력 3년', met: (path.workYears?.idol ?? 0) >= 3 }] }),
@@ -1277,11 +1414,11 @@ export function bonusScene(life, done) {
   if (life.career === 'rookieIdol' && (path.workYears?.rookieIdol ?? 0) >= 3 &&
     !done.includes('idol-breakthrough')) {
     return { ...scene('신인 그룹 재계약 심사', '데뷔 초반 성적에 따라 계약이 연장되거나 활동이 끝날 수 있어요.', [
-      option('idol-grow-popular', '인기 아이돌로 성장하기', '예술 58점 · 체력 40점 · 관계 18점 · 신인 활동 3년 이상',
+      option('idol-grow-popular', '인기 아이돌로 성장하기', '함께해 온 멤버들과 더 큰 무대에 도전해요.',
         'spark', {}, 'idol-promotion', 'popularIdol', '더 큰 무대에서 활동하게 되었어요.',
         { need: CAREERS.popularIdol.need, strictNeed: true,
           conditions: [{ label: '신인 아이돌 경력 3년', met: (path.workYears?.rookieIdol ?? 0) >= 3 }] }),
-      option('idol-go-solo', '솔로 아티스트로 전향하기', '예술 66점 · 관계 26점 · 신인 활동 3년 이상',
+      option('idol-go-solo', '솔로 아티스트로 전향하기', '팀 활동을 바탕으로 내 음악을 직접 선보여요.',
         'spark', {}, 'idol-promotion', 'soloArtist', '솔로 데뷔를 확정했어요.',
         { need: CAREERS.soloArtist.need, strictNeed: true,
           conditions: [{ label: '신인 아이돌 경력 3년', met: (path.workYears?.rookieIdol ?? 0) >= 3 }] }),
@@ -1293,9 +1430,9 @@ export function bonusScene(life, done) {
     !done.includes('nursing-teaching')) {
     return { ...scene('간호학과 교직이수 신청', '재학 중 교직과정을 이수하면 나중에 보건교사에 지원할 수 있어요.', [
       option('nursing-teaching-apply', '교직이수 신청하기',
-        '배움 65점 이상 · 학업과 교직과정을 함께 준비해요.', 'board', {}, 'nursing-teaching', true,
+        '학업과 교직과정을 함께 준비해요.', 'board', {}, 'nursing-teaching', true,
         '교직이수에 선발되어 수업과 실습을 병행했어요.', {
-          need: { learning: 65 }, conditions: [], narration: '교직과정을 이수하며 보건교사의 꿈을 준비했어요.',
+          need: { learning: 46, bond: 24 }, conditions: [], narration: '교직과정을 이수하며 보건교사의 꿈을 준비했어요.',
         }),
       option('rest', '간호 전공에 집중하기', '교직이수 없이 간호사 진로에 집중해요.', 'book', {},
         'nursing-teaching', false, '병원 간호 분야에 집중하기로 했어요.'),
@@ -1325,7 +1462,7 @@ export function bonusScene(life, done) {
         option('rotc-apply', 'ROTC 선발에 도전하기',
           '남녀 모두 지원 가능 · 체력과 학업성적, 리더십 조건을 확인해요.', 'flag', {},
           'rotc', true, '대학 수업과 ROTC 후보생 훈련을 병행하기로 했어요.',
-          { need: { health: 52, learning: 40, bond: 28 }, strictNeed: true,
+          { need: { health: 52, learning: 40, bond: 23, sport: 20 }, strictNeed: true,
             narration: '학군사관 후보생으로 선발됐어요.' }),
         rest('이번에는 지원하지 않기', '나중에 학군사관에 다시 도전할 수 있어요.', {}),
       ]), key: 'rotc', fallback: 'rest' };
@@ -1338,7 +1475,7 @@ export function bonusScene(life, done) {
         option('academy3-transfer', '육군3사관학교 지원하기',
           '2년간 생도교육을 마치면 소위로 임관해요.', 'flag', {},
           'academy3-transfer', true, '육군3사관학교로 진학했어요.',
-          { need: { health: 55, learning: 52, bond: 30 }, strictNeed: true }),
+          { need: { health: 55, learning: 45, bond: 24, sport: 22 }, strictNeed: true }),
         rest('현재 대학교 계속 다니기', '4년제 대학 과정을 이어가요.', {}),
       ]), key: 'academy3-transfer', fallback: 'rest' };
   }
@@ -1364,10 +1501,15 @@ export function bonusScene(life, done) {
     (paidIdol && age >= 19 || age >= offerAge && age <= Math.max(offerAge, firstJob + 5));
   const raisedOffer = path.savingsReview && age >= path.savingsReview.at;
   if (!continuing && age >= 19 && life.career && life.career !== 'idol' &&
-    path.retired === null && age < retirementAge(life.career) && (firstOffer || raisedOffer) &&
-    !done.includes('saving')) {
-    return { ...savingsOffer(life), key: 'saving',
-      fallback: path.savings?.annual ? `save-${Math.floor(path.savings.annual)}` : 'save-none' };
+    path.retired === null && age < retirementAge(life.career) && !done.includes('saving')) {
+    // 같은 목표로 납입이 부족한 해가 이어져도 감액 제안은 한 번만 엽니다.
+    const account = path.savings;
+    const shortfall = !raisedOffer && account?.annual > 0 && !account.budgetReviewed &&
+      yearlySources(life).some(s => s.id === 'retirement-saving' && -s.effect.money < account.annual);
+    if (firstOffer || raisedOffer || shortfall) {
+      return { ...savingsOffer(life, shortfall), key: 'saving',
+        fallback: account?.annual ? `save-${account.annual}` : 'save-none' };
+    }
   }
   if (INVESTMENT_AGES.includes(age) && !done.includes('investment')) {
     return { ...investmentOffer(life), key: 'investment', fallback: 'rest' };
@@ -1379,7 +1521,7 @@ export function bonusScene(life, done) {
     LICENSES[kind] && !Number.isInteger(path[LICENSES[kind].record]) &&
     (graduatedAt === age || path.service?.endedAt === age || [26, 30, 34, 38, 42, 50, 56].includes(age)));
   if (!continuing && license && !done.includes('license')) {
-    return { ...licensePlan(license.kind), key: 'license', fallback: 'rest' };
+    return { ...licensePlan(license.kind, life), key: 'license', fallback: 'rest' };
   }
   const planning = [19, 22, 26, 38, 50].includes(age) || path.idolExitAt === age || path.degree?.age === age ||
     path.diplomaAge === age - 1 || (!life.career && path.trainingAge === age) ||
@@ -1532,6 +1674,7 @@ export function applyPath(life, age, choice) {
       path.savings = {
         ...(path.savings ?? { balance: 0, chosenAt: age }),
         annual, interestRate: SAVINGS_RATE,
+        budgetReviewed: Boolean(choice.budgetReview || (path.savings?.budgetReviewed && annual <= path.savings.annual)),
       };
       path.savings.balance = savingsBalance(path.savings);
       path.savingsReview = null;
@@ -1548,6 +1691,7 @@ export function applyPath(life, age, choice) {
     }
     case 'savings-payout':
       if (path.savings && !path.savings.payoutMode) {
+        path.retired = retiredSince(life);
         path.savings.payoutMode = action.value;
         path.savings.payoutStart = age;
       }
@@ -1565,6 +1709,7 @@ export function applyPath(life, age, choice) {
 
 export function advancePath(life) {
   const path = life.path;
+  path.retired = retiredSince(life);
   if (path.habit && life.age >= path.habit.until) path.habit = null;
   if (path.service?.status === 'serving') {
     if (life.age < path.service.until) return '';
@@ -1630,9 +1775,12 @@ export function careerPay(life) {
   const effectiveYears = years + transfer;
   const track = careerGrowth(life.career);
   const experience = track.steps.filter((step) => effectiveYears >= step).length * track.raise;
-  const stat = job.payStat ?? 'learning';
-  const skillBase = Math.max(job.need?.[stat] ?? 0, stat === 'health' ? 60 : 30);
-  const skill = Math.max(0, Math.min(2, Math.floor((life.stats[stat] - skillBase) / 20)));
+  // 같은 분야에서 승진해도 이미 받은 실력 수당을 잃지 않도록 입직 기준을 유지합니다.
+  const stat = job.payStat;
+  let entry = job;
+  while (entry.promotionFrom) entry = CAREERS[entry.promotionFrom];
+  const skillBase = Math.min(60, Math.max(35, entry.need?.[stat] ?? 0));
+  const skill = Math.max(0, Math.min(2, Math.floor(((life.stats[stat] ?? 0) - skillBase) / 20)));
   const education = degreesOf(path).some(({ kind, field }) => kind === 'graduate' && fields.includes(field)) ? 2 : 0;
   return { base: job.wage, years, transfer, track: track.label, experience, stat, skill, education,
     total: job.wage + experience + skill + education };
@@ -1681,29 +1829,46 @@ export function restoreWorkYears(life) {
 export function yearlySources(life) {
   const { age } = life;
   const path = pathOf(life);
+  const retired = retiredSince(life);
   const serving = path.service?.status === 'serving';
   const career = CAREERS[life.career];
   const sources = [];
-  for(const g of path.grants??[]) if(g.at===age && g.won) sources.push({id:'grant-'+g.name,label:g.name+' 활동 지원금',years:1,effect:{money:6}});
+  for (const grant of path.grants ?? []) {
+    if (grant.at === age && grant.won) sources.push({ id: 'grant-' + grant.name,
+      label: grant.name + ' 활동 지원금', years: 1, effect: { money: 0.3 } });
+  }
   if (serving) {
-    sources.push({ id: 'service', label: '복무 중 받는 돈', years: path.service.until - age, effect: { money: 1 } });
-  } else if (path.retired !== null) {
-    sources.push({ id: 'pension', label: '은퇴 뒤 받는 돈', effect: { money: 1 } });
+    sources.push({ id: 'service', label: '복무 중 받는 돈', years: path.service.until - age, effect: { money: 1.8 } });
+  } else if (retired !== null) {
+    const pension = retired >= 65 ? 2.4 : retired >= 60 ? 2.1 : 1.8;
+    const years = paidYears(path);
+    if (career || years) {
+      const brief = !career && years < 10;
+      sources.push({ id: 'pension', label: '기본 은퇴 수입',
+        term: brief ? `근무 ${years}년 · 10년 미만 절반 지급` : `${retired}살 은퇴`,
+        effect: { money: brief ? pension / 2 : pension } });
+    }
   } else if (career) {
     const pay = careerPay(life);
-    sources.push({ id: `job-${life.career}`, label: `${career.title} 수입${career.fatigue ? '과 피로' : ''}`, term: `경력 ${pay.years}년`,
-      effect: { money: pay.total, ...(career.fatigue ? { health: -career.fatigue } : {}) } });
+    sources.push({ id: `job-${life.career}`, label: `${career.title} 수입`, term: `경력 ${pay.years}년`,
+      effect: { money: pay.total } });
+    // 게임 속 연봉 구간별 공제율은 2천만원까지 7%, 5천만원까지 16%, 그 초과분은 27%입니다.
+    const deduction = roundMoney(Math.min(pay.total, 4) * 0.07 +
+      Math.min(Math.max(pay.total - 4, 0), 6) * 0.16 + Math.max(pay.total - 10, 0) * 0.27);
+    if (deduction) sources.push({ id: 'job-deductions', label: '소득세와 보험료',
+      term: '연봉에 따라 변동', effect: { money: -deduction } });
     if (life.career === 'idol' || life.career === 'rookieIdol') {
       sources.push({ id: 'idol-practice', label: life.career === 'idol'
         ? '연습생 보컬·안무 훈련' : '신인 아이돌 무대 준비',
         effect: { art: life.career === 'idol' ? 2 : 3, health: -1, bond: life.career === 'idol' ? 1 : 2 } });
     }
     if (path.savings?.annual > 0) {
-      sources.push({ id: 'retirement-saving', label: '노후 저축', term: '은퇴할 때까지', effect: { money: -path.savings.annual } });
+      sources.push({ id: 'retirement-saving', label: '노후 저축', term: '은퇴할 때까지',
+        target: path.savings.annual, effect: { money: -path.savings.annual } });
     }
   }
-  if (path.retired !== null && path.savings?.payoutMode === 'pension') {
-    const start = path.savings.payoutStart ?? path.retired + 1;
+  if (retired !== null && path.savings?.payoutMode === 'pension') {
+    const start = path.savings.payoutStart ?? retired + 1;
     if (age >= start && age < start + RETIREMENT_YEARS) {
       const payout = retirementPayout(path.savings, age - start);
       if (payout > 0) sources.push({ id: 'retirement-payout', label: '모아 둔 노후 저축 연금',
@@ -1714,50 +1879,72 @@ export function yearlySources(life) {
   for (const [index, investment] of (path.investments ?? []).entries()) {
     if (!investment.settledAt && age >= investment.maturityAge) {
       const payment = investmentPayout(investment, path.romanceSeed ?? 0);
-      const gain = payment - investment.amount;
+      const gain = roundMoney(payment - investment.amount);
       sources.push({ id: `investment-${index}`,
         label: `${INVESTMENT_PRODUCTS[investment.kind]?.label ?? '투자'} 만기`,
-        term: `원금 ${investment.amount}코인 · ${gain >= 0 ? `수익 +${gain}` : `손실 ${Math.abs(gain)}`}코인`,
+        term: `원금 ${moneyText(investment.amount)} · ${gain >= 0 ? '수익 +' : '손실 '}${moneyText(Math.abs(gain))}`,
         effect: { money: payment } });
     }
   }
   if (!serving && path.program) {
     const { kind, remaining } = path.program;
-    if (career && path.retired===null) sources.push({id:'night-school',label:'일과 공부 병행',years:remaining,effect:{health:-2}});
+    if (career && path.retired===null) sources.push({id:'night-school',label:'일과 공부 병행',years:remaining,term:'피로가 더 쌓여요',effect:{}});
+    const field = path.program.field;
+    const practical = kind === 'training' || field === 'tech' ? {tech:1.5} :
+      field === 'science' || field === 'biology' ? {tech:1} :
+      field === 'education' || field === 'people' ? {bond:0.8} :
+      field === 'art' || field === 'media' ? {art:1} : field === 'sports' ? {sport:1} : {};
     sources.push({ id: `study-${kind}`, label: `${PROGRAMS[kind].label}에서 배우기`, years: remaining,
-      effect: { learning: kind === 'graduate' || kind === 'medicine' ? 2 : 1 } });
+      effect: { learning: kind === 'graduate' || kind === 'medicine' ? 2 : 1, ...practical } });
   }
-  const livingCost = age >= 85 ? 4 : age >= 75 ? 3 : age >= 65 ? 2 : age >= 50 ? 1 : 0;
-  if (livingCost) sources.push({ id: 'age-living', label: '나이가 들며 늘어나는 생활비',
-    effect: { money: -livingCost } });
+  // 19살까지 가정에서, 복무 중에는 부대에서 기본 생활비를 부담합니다.
+  if (!serving && age >= 20) {
+    const monthly = age >= 85 ? 150 : age >= 75 ? 120 : age >= 65 ? 100 : age >= 50 ? 75 : 60;
+    sources.push({ id: 'age-living', label: age >= 65 ? '생활비와 건강 관리비' : '기본 생활비',
+      term: `월 ${moneyText(monthly / MONEY_SCALE)}`, effect: { money: -monthly * 12 / MONEY_SCALE } });
+  }
   if (path.home && (age-path.home.at)%3===2) sources.push({id:'settled',label:'익숙해진 동네',term:'3년마다',effect:{joy:path.home.kind==='own'?3:2}});
-  if (path.home?.kind === 'rent') {
-    sources.push({ id: 'rent', label: '월세', term: '이 집에 사는 동안', effect: { money: -2 } });
+  if (path.home?.kind === 'shared') {
+    sources.push({ id: 'shared-rent', label: '나눠 내는 월세', term: `월 ${moneyText(SHARED_RENT / 12)}`,
+      effect: { money: -SHARED_RENT } });
+  } else if (path.home?.kind === 'rent') {
+    sources.push({ id: 'rent', label: '월세', term: `월 ${moneyText(ANNUAL_RENT / 12)}`, effect: { money: -ANNUAL_RENT } });
   } else if (path.home?.kind === 'own' && age >= 55) {
     sources.push({ id: 'home-maintenance', label: '오래된 집 관리비', term: '55세부터',
-      effect: { money: age >= 75 ? -2 : -1 } });
+      effect: { money: age >= 75 ? -0.7 : -0.4 } });
   }
   if (path.married !== null) {
-    sources.push({ id: 'married', label: '배우자와 지내기', effect: { bond: 1 } });
     const contribution = spouseContribution(life);
     if (contribution) sources.push({ id: 'spouse-income', label: `${path.romance?.name ?? '배우자'}의 가계 소득`,
       effect: { money: contribution } });
-    sources.push({ id: 'household', label: '함께 쓰는 생활비', effect: { money: -2 } });
+    sources.push({ id: 'household', label: '함께 쓰는 생활비', effect: { money: -1.6 } });
   }
   for (const [index, born] of path.children.entries()) {
-    if (age - born >= 19) continue;
-    sources.push({ id: `child-${index}`, label: index === 0 ? '첫째 돌봄' : '둘째 돌봄', term: '아이가 19살 되기 전까지',
-      effect: { money: -2, bond: 1 } });
+    const childAge = age - born;
+    if (childAge < 0 || childAge >= 19) continue;
+    const cost = childAge < 7 ? 0.9 : childAge < 13 ? 1.2 : 1.6;
+    sources.push({ id: `child-${index}`, label: index === 0 ? '첫째 돌봄' : '둘째 돌봄',
+      term: `${childAge}살 · 19살 전까지`, effect: { money: -cost } });
   }
   if (path.habit && age < path.habit.until) {
     const { kind, until } = path.habit;
     const { label, effect } = HABITS[kind];
     sources.push({ id: `habit-${kind}`, label, years: until - age, effect });
   }
+  // 필수 지출의 부족분만 지원합니다. 희망 저축액이나 여가 비용은 지원 대상이 아닙니다.
+  const remaining = roundMoney(sources.reduce((sum, source) =>
+    source.id === 'retirement-saving' ? sum : sum + (source.effect.money ?? 0), life.stats.money));
+  if (remaining < 0) sources.push({ id: 'living-aid', label: '생계비 지원',
+    term: '필수 지출 부족분', effect: { money: -remaining } });
   const aging = age >= 83 ? -3 : age >= 72 ? -2 : age >= 58 ? -1 : 0;
   if (aging) sources.push({ id: 'aging', label: '나이가 들며', effect: { health: aging } });
   if (path.illness?.serious) sources.push({ id: 'illness', label: '큰 병으로 지침', term: '치료하는 동안', effect: { health: -2 } });
-  return sources;
+  const savings = sources.find(item => item.id === 'retirement-saving');
+  if (savings && remaining < savings.target) {
+    savings.effect.money = remaining > 0 ? -remaining : 0;
+    savings.term = `목표 ${moneyText(savings.target)} · 생활비를 뺀 잔액까지만 저축`;
+  }
+  return annualTrends(life,sources);
 }
 
 export function updateLifePath(life) {
@@ -1794,19 +1981,24 @@ export function upgradeLifePath(life, seed = 0) {
 }
 
 export function chanceDiscount(life, career, stat) {
-  if (!career || stat === 'money') return 0;
+  if (!career || !['learning', 'art', 'tech', 'bond', 'sport'].includes(stat)) return 0;
+  const job = CAREERS[career];
+  if (!job || job.militaryProfessional || job.promotionFrom || career === 'idol') return 0;
+  if (career === 'coach' && isAthlete(life.career)) return 0;
   const path = pathOf(life);
-  const fields = jobFields(CAREERS[career]);
-  if (!fields.length || stat === 'health') return 0;
+  const fields = jobFields(job);
   const dreamBoost = Math.max(0, ...path.dreams.map(({ field }) =>
     dreamFields(field).some((interest) => fields.includes(interest)) ? (DREAM_OPTIONS[field] ? 3 : 5) : 0));
-  return dreamBoost
-    + (degreesOf(path).some(({ field }) => fields.includes(field)) ? 6 : 0)
-    + (career === 'tech' && (path.training || path.school === 'vocational') ? 7 : 0);
+  const degree = degreesOf(path).some(({ field }) => fields.includes(field)) ? 6 : 0;
+  const vocational = stat === 'tech' && job.education === 'skill' &&
+    (path.training || path.school === 'vocational') ? 5 : 0;
+  // 같은 기술을 학교와 훈련에서 배웠다면 더 높은 쪽만 인정합니다.
+  return dreamBoost + Math.max(degree, vocational) + careerExpertise(life, career);
 }
 
 export function careerStatMinimum(life, career, stat, minimum) {
-  return Math.max(1, minimum - chanceDiscount(life, career, stat));
+  const discount = chanceDiscount(life, career, stat);
+  return discount ? Math.max(Math.ceil(minimum * 0.6), minimum - discount) : minimum;
 }
 
 export function lifeBadges(life) {
@@ -1835,8 +2027,8 @@ export function pathNotes(life) {
       const name = INVESTMENT_PRODUCTS[investment.kind]?.label ?? '재테크';
       const payment = investmentPayout(investment, path.romanceSeed ?? 0);
       return investment.settledAt
-        ? `${investment.boughtAt}살 ${name} ${investment.amount}코인 투자 · ${investment.settledAt}살에 ${payment}코인 수령`
-        : `${investment.boughtAt}살 ${name} ${investment.amount}코인 투자 · ${investment.maturityAge}살 만기 예정`;
+        ? `${investment.boughtAt}살 ${name} ${moneyText(investment.amount)} 투자 · ${investment.settledAt}살에 ${moneyText(payment)} 수령`
+        : `${investment.boughtAt}살 ${name} ${moneyText(investment.amount)} 투자 · ${investment.maturityAge}살 만기 예정`;
     }),
     path.training && '직업훈련 수료',
     Number.isInteger(path.caregivingAge) && `${path.caregivingAge}살에 요양보호사 자격 취득`,
@@ -1848,9 +2040,9 @@ export function pathNotes(life) {
     path.home && `${path.home.at}살에 ${HOME_NAMES[path.home.kind]}`,
     path.partner !== null && path.romance && `${path.partner}살에 ${path.romance.name}와 연애 시작`,
     path.married !== null && `${path.married}살에 ${path.romance?.name ?? '배우자'}와 결혼`,
-    path.savings && (path.savings.annual ? `노후 저축 · 연 4% 복리, 매년 ${path.savings.annual}코인, 누적 ${savingsBalance(path.savings)}코인` : '노후 저축 선택하지 않음'),
-    path.savings?.payoutMode === 'lump' && `노후 저축 일시금 ${retirementLumpSum(path.savings)}코인 수령`,
-    path.savings?.payoutMode === 'pension' && `노후 저축 연금 · 10년간 매년 ${retirementPayout(path.savings)}코인`,
+    path.savings && (path.savings.annual ? `노후 저축 · 연 4% 복리, 매년 ${moneyText(path.savings.annual)}, 누적 ${moneyText(savingsBalance(path.savings))}` : savingsBalance(path.savings) > 0 ? `노후 저축 납입 중지 · 잔액 ${moneyText(savingsBalance(path.savings))}` : '노후 저축 선택하지 않음'),
+    path.savings?.payoutMode === 'lump' && `노후 저축 일시금 ${moneyText(retirementLumpSum(path.savings))} 수령`,
+    path.savings?.payoutMode === 'pension' && `노후 저축 연금 · 10년간 총 ${moneyText(retirementNetPension(path.savings))}`,
     ...path.children.map((age) => `${age}살에 아이를 맞이함`),
   ].filter(Boolean);
 }
@@ -1858,7 +2050,7 @@ export function pathNotes(life) {
 export function assets(life) {
   const {home,savings,investments=[],retired}=pathOf(life);
   const cash=life.stats.money;
-  const house=home?.kind==='own'?80:home?.deposit??0;
+  const house=home?.kind==='own'?HOUSE_PRICE:home?.deposit??0;
   const invested=investments.reduce((sum,item)=>sum+(item.settledAt?0:item.amount),0);
   let saved=savingsBalance(savings);
   if(savings?.payoutMode==='lump') saved=0;
@@ -1867,7 +2059,7 @@ export function assets(life) {
     const start=savings.payoutStart??retired+1;
     for(let i=Math.max(0,life.age-start);i<RETIREMENT_YEARS;i++) saved+=retirementPayout(savings,i);
   }
-  return {cash,house,invested,saved,total:Math.round((cash+house+invested+saved)*100)/100};
+  return {cash,house,invested:roundMoney(invested),saved:roundMoney(saved),total:roundMoney(cash+house+invested+saved)};
 }
 
 export function keepsake(life) {

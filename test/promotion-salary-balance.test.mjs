@@ -3,13 +3,14 @@ import { test } from 'node:test';
 import { CAREERS, CAREER_PROMOTIONS } from '../public/content.mjs';
 import { careerPay, newPath, yearlySources } from '../public/life.mjs';
 import { gameMenuView } from '../public/views.mjs';
+import { ABILITIES } from '../public/units.mjs';
 
 function employee(career, age = 30, years = 0) {
   const path = newPath('female');
   path.workYears[career] = years;
   return {
     age, career, end: null, history: [], path,
-    stats: { money: 100, learning: 110, art: 110, health: 110, bond: 110, joy: 70 },
+    stats: { money: 100, learning: 100, art: 100, health: 100, bond: 100, tech: 100, sport: 100, joy: 70 },
   };
 }
 
@@ -19,13 +20,42 @@ test('진입 조건과 업무 난이도에 맞춰 여섯 기본 직업의 연봉
   })) assert.equal(CAREERS[career].wage, wage, career);
 });
 
+test('수당은 분야별 강점에 따라 오르고 모든 승진은 기존 실력과 근속을 이어받는다', () => {
+  const stats = new Set();
+  for (const [id, job] of Object.entries(CAREERS)) {
+    if (job.legacyPromotion) continue;
+    for (const [key, value] of Object.entries(job.need ?? {})) {
+      assert.ok(value >= 0 && (key === 'money' || value <= 100), `${id} ${key} ${value}`);
+    }
+    assert.ok(ABILITIES.includes(job.payStat), id);
+    const person = employee(id);
+    if (!job.promotionFrom) stats.add(job.payStat);
+    if (job.wage) {
+      const high = careerPay(person);
+      assert.equal(high.stat, job.payStat, id);
+      assert.equal(high.skill, 2, id);
+      person.stats[job.payStat] = 30;
+      assert.equal(careerPay(person).skill, 0, id);
+      person.stats[job.payStat] = 100;
+    }
+    if (!job.promotionFrom) continue;
+    person.path.workYears[job.promotionFrom] = job.minYears;
+    const before = careerPay({ ...person, career: job.promotionFrom });
+    const after = careerPay(person);
+    assert.ok(after.total > before.total, id);
+    assert.equal(after.transfer, job.minYears, id);
+    assert.ok(after.skill >= before.skill, id);
+  }
+  assert.deepEqual(stats, new Set(ABILITIES));
+});
+
 test('연봉 보정 없이 모든 승급은 명시된 기본 연봉을 적용하고 역전은 없다', () => {
   for (const [id, role] of Object.entries(CAREER_PROMOTIONS)) {
     assert.ok(CAREERS[role.from], id);
     assert.equal(CAREERS[id].wage, role.wage, id);
     assert.ok(CAREERS[id].wage > CAREERS[role.from].wage, id);
   }
-  // 기존의 최소 2코인 보정이 남아 있다면 이 연봉이 9로 바뀝니다.
+  // 직급별 기본 연봉을 그대로 사용하고 일괄 인상은 적용하지 않습니다.
   assert.equal(CAREERS.militaryOfficer.wage, 7);
   assert.equal(CAREERS.militaryLieutenant.wage, 8);
 });
