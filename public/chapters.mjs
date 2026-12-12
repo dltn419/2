@@ -215,7 +215,7 @@ export function adultScene(life, seed, stage, originalScene) {
   const old = deck.find(s=>'classic-'+s.choices[0].id === id);
   const cards = old ? old.choices.slice(0,2) : [makeCard(id+'-a',a),makeCard(id+'-b',b)];
   const [pause,note] = quiet[(seed+life.age)%quiet.length];
-  cards.push(pick('rest',pause,note,'leaf',rewards.rest.effect));
+  cards.push(pick('rest',pause,note,'leaf',rewards.rest.effect,{narration:pauseLines[(life.age+seed)%quiet.length]}));
   return {title:old?.title ?? title, detail:old?.detail ?? detail, choices:cards.map(c=>({...c,chapter:id}))};
 }
 
@@ -257,7 +257,9 @@ function jobProject(life, chosen) {
     b:a ? ['photo','작업 과정을 책으로 엮기','처음 계획과 달라진 부분을 그림으로 짚어요.'] :
       ['listen','다음 모임의 주제 정하기','참여한 사람들의 의견을 한 자리에서 들어요.'],
   };
-  return {id, title, detail:job.title+' 경력을 살려 달라는 부탁이 왔어요. 어떤 방식으로 참여할까요?',
+  const record=life.path.workStories?.[key]?.record;
+  const learned=chosen.has('guide-'+key);
+  return {id, title, detail:(record ? (learned?'후배 유진이':'옛 동료가')+' ‘'+record+'’ 기록을 가져왔어요. ' : '')+job.title+' 경력을 살려 달라는 부탁이 왔어요. 어떤 방식으로 참여할까요?',
     a:['mentor',first,'오래 익힌 솜씨를 동네 사람들과 나눠요.'],
     b:['photo',second,'나만의 방식으로 새 계획을 세워요.']};
 }
@@ -276,6 +278,7 @@ const quiet = [
   ['창가에 앉아 새 구경하기','둥지에 돌아오는 새를 조용히 지켜봐요.'],
   ['따뜻한 국 끓여 먹기','든든하게 한 그릇 먹고 일찍 잠들어요.'],
 ];
+const memories={craft:"서툰 첫 작품을 이웃이 사 가겠다고 했어요.",mentor:"다음 모임에는 후배가 자기 경험을 들고 왔어요.",lecture:"공책 첫 장이 물음표로 가득 찼어요.",rail:"옛집 앞 골목은 기억보다 한참 좁았어요.",photo:"사진 뒷면에서 잊고 지낸 주소를 찾았어요.",market:"파장 무렵엔 단골이 생겼어요.",clinic:"검진표를 보고 다음 달 계획을 다시 세웠어요.",memoir:"옛날의 내 실수에 아이들이 배를 잡고 웃었어요.",breathe:"늘 지나치던 담장에 작은 꽃이 보였어요.",visit:"고맙다는 말을 꺼내자 두 사람 다 목이 메었어요.",sort:"남겨 둔 상자 하나에 내 젊은 날이 담겼어요.",care:"한숨 자고 나니 다시 식욕이 돌았어요.",give:"첫 장에 적은 이름을 아이들이 번갈아 읽었어요.",legacy:"누군가 작품 앞에서 내 서명을 한참 들여다봤어요.",listen:"이름만 알던 이웃의 어린 시절까지 알게 됐어요."};
 const original = STORIES.slice(2).flat().map(entry => ({ ...entry, id:'classic-'+entry.choices[0].id }));
 const options = [
   ['master','동네 갤러리 하루 빌리기','만든 작품을 전시하고 손님을 맞아요.'],
@@ -288,9 +291,92 @@ const options = [
   ['gather','추억의 소풍 준비하기','도시락을 싸서 가까운 사람들을 불러요.'],
 ];
 const offers = Object.fromEntries(OPPORTUNITIES.flat().map(o=>[o.id,o]));
+const outcomes = {
+  roommate:['첫 식탁은 이삿짐 상자였어요.','마지막 상자를 내리자 친구가 현관 열쇠를 자랑했어요.'],
+  sound:['빈 광장에 첫 음이 울려 퍼졌어요.','가장 큰 환호를 받던 순간을 영상 맨 앞에 넣었어요.'],
+  study:['엽서의 첫 문장을 혼자 읽었어요.','답장으로 그림 한 장이 더 왔어요.'],
+  park:['며칠 지나자 먼저 인사하는 사람이 생겼어요.','손님이 오기 전에 단골의 주문을 맞혔어요.'],
+  map:['종점의 작은 식당이 잡지 첫 장을 차지했어요.','낯선 길에서 여행객과 함께 지도를 완성했어요.'],
+  club:['같은 풍경을 찍은 사진이 전부 달랐어요.','사람들이 가장 좋아한 사진은 무대 뒤 모습이었어요.'],
+  night:['두 번째 후렴은 관객들이 따라 불렀어요.','다음 순서를 놓친 가수가 내 손짓을 보고 올라왔어요.'],
+  plant:['분필 선 위에서 옥상 운동회가 시작됐어요.','옆집에서 처음 키운 새싹 사진이 왔어요.'],
+  flea:['새 주인이 물건을 들고 기쁘게 돌아갔어요.','오래된 물건보다 거기에 붙인 메모가 더 소중해졌어요.'],
+  team:['첫 인사를 두 손으로 건넸어요.','마지막 주자가 도착할 때까지 모두 함께 기다렸어요.'],
+  weekend:['빈 전시장을 정리하고 마지막으로 불을 껐어요.','문을 열어 준 친구가 한동안 웃기만 했어요.'],
+  cinema:['옛 극장 간판이 포스터 속에서 다시 빛났어요.','마지막 표 한 장은 극장 주인이 사 갔어요.'],
+  race:['대회 날에는 아무도 갈림길에서 헤매지 않았어요.','마지막 주자가 내 현수막 아래로 들어왔어요.'],
+  repair:['오래된 서랍이 다시 부드럽게 열렸어요.','공책 속 낙서를 보고 잊었던 별명이 생각났어요.'],
+  'radio':["첫 소절이 끝나자 사연을 보낸 이에게 전화가 왔어요.", "방송을 마친 상인이 새벽 경매에 한번 와 보라고 했어요."],
+  'reply':["그 노래를 기억한다는 엽서가 두 장 더 왔어요.", "같은 날을 한 사람은 눈 오는 날로, 다른 사람은 맑은 날로 기억했어요."],
+  'dawn':["처음엔 놓치던 손짓이 끝날 무렵엔 보였어요.", "아무도 못 맞힌 소리는 빈 사과 상자를 쌓는 소리였어요."],
+  'train':["마지막 기적이 울리자 승객들이 일제히 창밖으로 손을 흔들었어요.", "며칠 뒤 역 이름이 찍힌 마지막 승차권이 답장으로 왔어요."],
+  'station':["사진 앞에서 한 할머니가 젊은 날의 자신을 찾았어요.", "아이들이 사라진 역 이름을 순서대로 외웠어요."],
+  'seed':["떡잎 두 장이 흙을 밀고 올라왔어요.", "꽃집 주인이 웃으며 큰 화분부터 가져왔어요. 호박이래요."],
+  'sprouts':["담장 위로 빈 접시가 세 번이나 오갔어요.", "골목 곳곳에서 똑같은 덩굴이 자라기 시작했어요."],
+  'harvest':["오리처럼 생긴 호박이 압도적인 표를 받았어요.", "가게 문을 닫기도 전에 솥 바닥이 보였어요."],
+  'bike':["새 주인이 첫 바퀴를 돌고 돌아와 벨을 울렸어요.", "바큇살에 매단 조각들이 저녁 바람에 맑게 울렸어요."],
+  'wind':["한참 기다린 바람이 마지막 곡에서야 불었어요.", "빨랫줄과 처마 끝도 제각각 음이 달랐어요."],
+  'library':["탐정단의 첫 의뢰인은 도서관 사서였어요.", "첫 독자가 가게 이름에 빨간 동그라미를 쳤어요."],
+  'detective':["발자국 끝에 도장을 장난감 삼아 놀던 고양이가 있었어요.", "아이의 말대로 반납함을 뒤지니 도장이 나왔어요."],
+  'press':["가게 주인이 바로잡은 기사를 문에 붙여 줬어요.", "두 번째 오타를 인쇄 직전에 잡아냈어요."],
+  'stars':["아이들은 내가 그린 국자에 꼬리를 하나 더 붙였어요.", "같이 센 숫자가 달라서 한참 웃었어요."],
+  'sky':["다음 날 아이들이 뒷이야기까지 지어 왔어요.", "고리를 두른 작은 점이 눈앞에 또렷해졌어요."],
+  'street':["내가 쓴 글씨 아래서 동네 사람들이 기념사진을 찍었어요.", "할아버지 한 분이 어릴 적 주소를 소리 내 읽었어요."],
+  'stage':["대사를 한 줄 잊었는데 객석에서 알려 줬어요.", "대사가 사라지자 맨 뒷줄에서도 웃음이 터졌어요."],
+  'mask':["말이 통하지 않는 곳에서도 같은 장면에 박수가 나왔어요.", "말없이 문을 여는 동작만으로도 성격이 드러났어요."],
+  'lake':["그림 덕에 작년에도 찾아온 새라는 걸 알았어요.", "망원경을 돌려 가며 다리의 작은 번호를 읽었어요."],
+  'pottery':["금이 간 쪽으로 새 뿌리가 자라났어요.", "첫 잔은 삐뚤었지만 손잡이만큼은 꼭 맞았어요."],
+  'clay':["두 잔을 붙여 놓으니 하나의 무늬가 이어졌어요.", "가장 기울어진 잔이 모임의 상징이 됐어요."],
+  'choir':["손을 내리자 목소리가 처음으로 동시에 멎었어요.", "옆 사람의 숨을 듣는 게 먼저라는 걸 배웠어요."],
+  'recipe':["빠진 재료는 설탕 한 꼬집이었어요.", "빈 도시락과 함께 다음 주문이 돌아왔어요."],
+  'dog':["문 열리는 소리만 듣고도 꼬리를 흔들었어요.", "만화를 본 가족이 보호소로 찾아왔어요."],
+  'postcard':["새 집에서도 내 발소리를 알아들었어요.", "두 번째 주인공은 귀 한쪽이 접힌 강아지였어요."],
+  'kite':["결승선 위로 두 연이 함께 떠올랐어요.", "휘청이던 연이 바람을 타고 곧게 섰어요."],
+  'bus':["새벽 첫차가 올 때쯤엔 서로의 고향을 알게 됐어요.", "무사히 도착했다는 문자가 왔어요."],
+  'ocean':["첫 손님은 가장 작은 초록빛 조각을 골랐어요.", "다음 파도가 밀려왔을 때 모래만 반짝였어요."],
+  'drum':["가슴까지 울리는 첫 박자에 행렬이 움직였어요.", "행진이 끝나도 아이들은 발을 구르고 있었어요."],
+  'snow':["위층 창문마다 그림을 보려는 얼굴이 나타났어요.", "얼었던 손이 녹자 이웃이 내 몫의 눈까지 치워 줬어요."],
+  'game':["꼴찌가 규칙을 바꾸는 순간 모두가 웃었어요.", "설명이 길어져서 결국 몸으로 한 판 보여 줬어요."],
+  'clock':["작은 톱니 하나를 바꾸니 분침이 넘어갔어요.", "오랜만에 마을 사람들이 동시에 고개를 들었어요."],
+  'song':["저녁 방송에서 드디어 노래 제목을 알게 됐어요.", "친구 셋이 한 줄씩 이어 불러 한 곡이 됐어요."],
+  'flag':["넘어지기 전에 둘이 같은 발을 내딛는 데 성공했어요.", "꼴찌로 들어오는 순간에도 우리 깃발이 제일 높이 펄럭였어요."],
+  'boat':["건너편 친구가 마른 편지를 들어 보였어요.", "다음 날 아이들이 먼저 그 길을 건넜어요."],
+  'fruit':["첫 손님이 내년 몫까지 예약했어요.", "햇볕을 받을수록 천이 붉어졌어요."],
+  'puzzle':["빈칸 속 내 얼굴을 보고 다들 마지막 조각을 그만 찾기로 했어요.", "서랍 속에서 꼭 맞는 한 조각이 나왔어요."],
+  'child':["이번엔 아이가 먼저 내 손을 잡아 줬어요.", "달력을 넘길 때마다 아이가 한 뼘씩 컸어요."],
+  'couple':["건물은 달라졌는데 계단의 발소리는 같았어요.", "둘 다 웃음을 참지 못한 사진을 골랐어요."],
+  'mural':["그 조각 앞에서 옛 이웃들이 서로의 이름을 찾았어요.", "아이들이 내 그림 끝에서 새 길을 그리기 시작했어요."],
+  'trip':["예전엔 지나쳤던 작은 찻집에서 반나절을 보냈어요.", "사라진 길 끝에 새 공원이 생겨 있었어요."],
+  'pupil':["칠판 앞에 선 옛 수강생이 나를 보고 활짝 웃었어요.", "첫 수업은 내가, 두 번째 수업은 옛 제자가 맡았어요."],
+  'album':["대문은 바뀌었지만 담장 너머 감나무는 그대로였어요.", "답장 속 그림엔 내가 빠뜨린 문방구가 있었어요."],
+  'letter':["어린 글씨를 따라 쓰다가 나도 모르게 웃었어요.", "아이들이 봉투에 다시 만날 날짜를 적었어요."],
+  'school-books':["첫 문장을 못 쓰던 아이가 이제 내 글을 고쳐 줬어요.", "책을 펼치자 내 추천사 아래에 제자의 손편지가 있었어요."],
+  'school-team':["내가 가르친 아이에게 처음으로 숙제를 받았어요.", "졸업생이 빨간 글씨를 보며 어릴 때처럼 웃었어요."],
+  'chip-museum':["작은 칩을 들여다보던 아이가 내 옛 질문을 그대로 했어요.", "성공한 칩보다 지운 선이 가득한 종이 앞에 사람이 더 많았어요."],
+  'playground':["경기는 졌지만 오랜만에 내 이름을 부르는 응원을 들었어요.", "경기장 반대편에서 옛 구호가 돌아왔어요."],
+  'flat':["첫 주문은 옆집이었어요. 두 집 문패가 나란히 걸렸어요.", "지붕을 열자 예전 식탁까지 한눈에 들어왔어요."],
+  'photo-booth':["흔들린 사진들을 잇자 그날의 웃음이 움직이는 것 같았어요.", "둘 다 같은 사진을 지갑에서 꺼냈어요."],
+  'pavilion':["두 번째 주부터는 수강생들이 먼저 자리를 폈어요.", "다음에 막혔을 때 그림 한 장이면 충분했어요."],
+  'dinner':["같은 음식에 이렇게 다른 이름이 있는 줄 몰랐어요.", "마지막 장은 다음 이웃을 위해 비워 뒀어요."],
+  'booth':["한 사람이 거스름돈을 세는 동안 다른 사람은 단골과 인사를 나눴어요.", "이제 어린 손님들도 그림만 보고 가게를 찾아왔어요."],
+  'letters':["첫 문장을 읽자 앞줄에서 다음 문장을 따라 했어요.", "그날 내 글이 혼자였던 저녁을 견디게 해 줬대요."],
+};
+const pauseLines=['눈을 뜨니 비가 그치고 처마 끝에서 물방울이 떨어졌어요.','마지막 곡이 끝난 뒤에도 한동안 가만히 있었어요.','발끝까지 따뜻해져서 금세 잠이 왔어요.','식탁에 햇살이 닿을 때까지 느긋하게 앉아 있었어요.','밤까지 이불에 햇볕 냄새가 남았어요.','차가 식는 줄도 모르고 사연에 귀를 기울였어요.','토끼처럼 보이던 구름이 어느새 길게 풀렸어요.','팔이 어제보다 조금 더 멀리 뻗어졌어요.','결말을 다 아는데도 같은 대목에서 웃었어요.','시계를 보지 않고 보낸 오후가 유난히 길었어요.','둥지 안에서 작은 부리 세 개가 올라왔어요.','김이 서린 창문에 손가락으로 웃는 얼굴을 그렸어요.'];
+const offerLines=['방명록 첫 줄에 뜻밖의 이름이 있었어요.','학생이 처음 만든 작품 사진을 보내 왔어요.','내 실수 이야기를 듣던 손님의 표정이 한결 편해졌어요.','어릴 적 별명이 식탁 위를 오갔어요.','우편함에서 내 그림에 답한 그림을 발견했어요.','새 책장 앞에 작은 독서 모임이 생겼어요.','질문이 끊이지 않아 강연장이 닫힐 때까지 이야기했어요.','빈 도시락에 들꽃 한 송이를 담아 돌아왔어요.'];
 function makeCard(id, [reward,title,detail]) {
   const {effect,mark,habit} = rewards[reward];
-  return pick(id,title,detail,mark,effect,habit ? {habit} : {});
+  const key=id.slice(0,-2), side=id.endsWith('-a')?0:1;
+  const narration=outcomes[key]?.[side] ?? (key.startsWith('project-') ?
+    ['함께한 후배가 다음에는 자신이 앞장서겠다고 했어요.','기록을 펼치니 잊었던 동료들의 이름까지 떠올랐어요.'][side] : undefined);
+  const impact={...effect};
+  if(outcomes[key]){
+    if(/팔기|주문받기|가게 열기|도우미로 일하기|가판대/.test(title)) impact.money=4;
+    if(/수업 받기|수업 듣기|등록하기|주문하기|순회공연|출품하기/.test(title)) impact.money=-2;
+    if(/경기 참가|연습하기|행진단|무대에 서기|청소|떠나기/.test(title)) impact.health=-2;
+    if(/함께|이웃|친구|나눠|만나|나누기/.test(title)) impact.bond=(impact.bond??0)+2;
+    if(/그리기|디자인|음악회|발명|꾸미기|영화|만들기/.test(title)) impact.art=(impact.art??0)+2;
+  }
+  return pick(id,title,detail,mark,impact,{narration,...(habit?{habit}:{})});
 }
 
 export function chapterScene(life, seed) {
@@ -320,11 +406,11 @@ export function chapterScene(life, seed) {
       pool.sort((a,b)=>seen.get(a.id)-seen.get(b.id))[0];
   }
   const {id,source} = entry;
-  const cards = entry.choices?.slice(0,2) ?? [makeCard(id+'-a',entry.a),makeCard(id+'-b',entry.b)];
+  const cards = entry.choices?.slice(0,2).map(c=>({...c,narration:c.narration??memories[c.id]})) ?? [makeCard(id+'-a',entry.a),makeCard(id+'-b',entry.b)];
   const [title,detail] = quiet[(age+seed)%quiet.length];
-  cards.push(pick('rest',title,detail,'leaf',rewards.rest.effect));
+  cards.push(pick('rest',title,detail,'leaf',rewards.rest.effect,{narration:pauseLines[(age+seed)%quiet.length]}));
   const [offer,label,note] = options[(age+seed)%options.length];
-  cards.push({...offers[offer],title:label,detail:note,opportunity:true});
+  cards.push({...offers[offer],title:label,detail:note,narration:offerLines[(age+seed)%options.length],opportunity:true});
   return {
     title:entry.title,
     detail:(source ? source.decisionAge+'살에 고른 ‘'+source.title+'’에서 이어져요. ' : '')+entry.detail,
@@ -356,7 +442,7 @@ export function variedDate(life, entry) {
   const [,,b,bn] = dates[(n+cycle)%dates.length];
   const [,,,,c,cn] = dates[(n+2*cycle)%dates.length];
   const alone = dates[(n+3*cycle)%dates.length][6];
-  const last = life.history?.findLast(h=>h.choiceId?.startsWith('date-') && h.decisionAge === life.age-1);
+  const last = life.history?.findLast(h=>h.choiceId?.startsWith('date-') && h.decisionAge >= life.age-4);
   const details = [
     [a,an],[b,bn],[c,cn],[alone,'혼자만의 시간을 가지며 쉬었어요. 함께할 시간은 줄었어요.'],
   ];
@@ -368,11 +454,11 @@ export function variedDate(life, entry) {
     ][i]};
   });
   const replies = {
-    '미래의 우리에게 편지 쓰기':['작년에 쓴 편지 함께 열기','약속했던 날이 왔어요.','둘이 쓴 편지의 마지막 문장이 똑같았어요.'],
+    '미래의 우리에게 편지 쓰기':['전에 쓴 편지 함께 열기','약속했던 날이 왔어요.','둘이 쓴 편지의 마지막 문장이 똑같았어요.'],
     '둘이서 도자기 빚기':['우리가 만든 컵으로 차 마시기','구워진 짝꿍 컵이 배달됐어요.','차를 마실 때마다 처음 흙을 만지던 날이 생각났어요.'],
-    '사진관에서 사진 찍기':['둘만의 사진전 꾸미기','작년 사진들로 빈 벽을 꾸며요.','눈을 감은 사진이 가장 마음에 들었어요.'],
-    '서로에게 노래 골라 주기':['둘만의 재생 목록 만들기','작년에 고른 노래에 추억을 적어 봐요.','노래마다 그때의 풍경이 떠올랐어요.'],
-    '헌책방에서 책 골라 주기':['책 속 추천사에 답장 쓰기','작년에 받은 책을 다 읽었어요.','각자 밑줄 친 문장을 서로에게 읽어 줬어요.'],
+    '사진관에서 사진 찍기':['둘만의 사진전 꾸미기','예전 사진들로 빈 벽을 꾸며요.','눈을 감은 사진이 가장 마음에 들었어요.'],
+    '서로에게 노래 골라 주기':['둘만의 재생 목록 만들기','그때 고른 노래에 추억을 적어 봐요.','노래마다 그때의 풍경이 떠올랐어요.'],
+    '헌책방에서 책 골라 주기':['책 속 추천사에 답장 쓰기','그때 받은 책을 다 읽었어요.','각자 밑줄 친 문장을 서로에게 읽어 줬어요.'],
   };
   const reply = last && replies[last.title];
   if (reply) {

@@ -1,3 +1,4 @@
+import {holidays} from '../public/memories.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addPlayer, newRoom, selectChoice, stateFor, teacherAction } from '../public/game.mjs';
@@ -70,10 +71,11 @@ test('직업과 승진 전체에서 일터의 추억을 열 수 있다',()=>{
     assert.ok(scene.detail.includes(job.title),career);
   }
 });
-test('장기 연애는 매해 다른 조합으로 애정과 지출 단계를 유지한다',()=>{
+test('장기 연애는 여가마다 다른 조합으로 애정과 지출 단계를 유지한다',()=>{
   const life={path:{...newPath('female'),partner:24,romance:{name:'철수'}},history:[],age:25};
   const dates=new Set();
-  for(;life.age<=99;life.age++){
+  for(const age of holidays){
+    life.age=age;
     const scene=bonusScene(life,['investment','saving']);
     assert.equal(scene.key,'dating');
     const key=scene.choices.map(c=>c.title).join('/');

@@ -1,3 +1,4 @@
+import { trades, tradeStory } from './trades.mjs';
 import { CAREERS, pick } from './content.mjs';
 
 const WORKPLACES = {
@@ -122,6 +123,8 @@ const WORKPLACES = {
     },
   },
 };
+
+for (const id of Object.keys(trades)) WORKPLACES[id] = tradeStory(id, CAREERS[id]);
 
 export const workStoryIntro = (career) => WORKPLACES[career]?.intro;
 

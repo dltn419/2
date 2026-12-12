@@ -1,3 +1,5 @@
+import { everydayResult } from './results.mjs';
+import { addMemories } from './memories.mjs';
 import { adultScene, chapterScene } from './chapters.mjs';
 import {
   AVATARS, CAREERS, IDLE, LIFE_EVENTS, MAX_CAREER_INTERESTS, SPIRIT_SCENES, STAGES, STATS, STORIES,
@@ -5,7 +7,7 @@ import {
 } from './content.mjs';
 import {
   SEXES, advancePath, annualScene, applyPath, bonusScene, careerPay, careerStatMinimum, creditWorkYear,
-  familyDream, farewell, newPath, pathOf, restoreWorkYears, retirementAge, settleIdolCareer, updateLifePath, upgradeLifePath, yearlySources,
+  assets, keepsake, familyDream, farewell, newPath, pathOf, restoreWorkYears, retirementAge, settleIdolCareer, updateLifePath, upgradeLifePath, yearlySources,
 } from './life.mjs';
 import { fallIll, illnessDeathRisk, settleHealth } from './health.mjs';
 import { workStory } from './work-stories.mjs';
@@ -60,6 +62,7 @@ function newLife(generation, sex, parent, seed = 0) {
   }
   const path = newPath(sex);
   path.romanceSeed = seed;
+  if (parent) path.legacy=keepsake(parent);
   return { generation, age: 0, stats, career: null, path, history: [], end: null };
 }
 
@@ -164,7 +167,7 @@ function choicesFor(room, player) {
   }
 
   const extra = bonusScene(life, player.bonuses);
-  const entry = extra ?? { key: 'year', ...(annualScene(life) ?? everydayScene(room, life)) };
+  const entry = extra ?? addMemories(life, { key: 'year', ...(annualScene(life) ?? everydayScene(room, life)) });
   const work = !extra && life.age < retirementAge(life.career) ? workStory(life) : null;
   const yearly = yearlySources(life);
   const base = sumEffects(...yearly.map((source) => source.effect));
@@ -185,7 +188,8 @@ function choicesFor(room, player) {
     }))];
     const locked = [option.locked, ...conditions.filter((condition) => !condition.met).map((condition) => `${condition.label} 필요`)]
       .filter(Boolean).join(' · ');
-    const card = { ...option, locked, ...(option.conditions ? { conditions } : {}) };
+    const recovery = !extra && life.stats.health>=90 && option.effect.health>1 && option.id==='rest';
+    const card = { ...option, narration:option.narration || option.after || everydayResult(option,life) || outcome(option,life), ...(recovery && {effect:{...option.effect,health:Math.ceil(option.effect.health/2)},detail:option.detail+' (체력 90 이상은 회복량 절반)'}), locked, ...(option.conditions ? { conditions } : {}) };
     const changesYearly = option.habit || option.career || YEARLY_ACTIONS.has(option.action?.kind);
     if (!changesYearly) return card;
     before ??= projectedSources(life, null, false);
@@ -272,6 +276,9 @@ function recordChoice(player, year, option, age, changes, text, type, raise) {
     line: option.narration ?? option.detail, changes, text, type,
   };
   result.choiceId = option.id;
+  if (option.duty) result.duty=option.duty;
+  if (option.offeredGift) result.offeredGift=option.offeredGift;
+  if (option.achievement) result.achievement=option.achievement;
   if (option.chapter) {
     result.chapter = option.chapter;
     if (option.continuation) result.continuation = true;
@@ -338,7 +345,9 @@ function changeLife(room, player, year, option, after) {
     const account = life.path.savings;
     const balance = Math.floor(Math.max(0, account.balance ?? 0));
     const rate = account.interestRate ?? 0.04;
-    account.balance = Math.floor(balance * (1 + rate) + 1e-9) + deposit;
+    const accrued = Math.round((balance + (account.remainder ?? 0)) * (1 + rate) * 1e6)/1e6;
+    account.balance = Math.floor(accrued) + deposit;
+    account.remainder = accrued - Math.floor(accrued);
   }
   // 연습생은 수입이 없어도 실제로 연습한 연수가 누적되어야 데뷔 심사가 열립니다.
   if (salary || (life.career === 'idol' && life.path.service?.status !== 'serving')) creditWorkYear(life);
@@ -355,7 +364,7 @@ function changeLife(room, player, year, option, after) {
   const memories = [decision, after, event?.text, advancePath(life), disbandNote];
   if (diedFromIllness || oldAgeEnding(life.age, room.settings.maxAge, hash(`${randomKey}:ending`) % 100)) {
     const ending = diedFromIllness ? '큰 병으로 삶을 마쳤어요.' : '삶의 마지막 장을 덮었어요.';
-    const note = `${life.age}살에 ${ending} ${farewell(life)}`;
+    const note = `${life.age}살에 ${ending} ${farewell(life,option)}`;
     life.end = { year, reason: diedFromIllness ? 'illness' : 'age', note };
     player.mode = 'fork';
     memories.push(note);
@@ -664,7 +673,7 @@ function rankings(players, summaries) {
     const rows = histories.map(({ profile, lives }) => {
       let value = -1, generation = 1;
       for (const life of lives) {
-        const score = stat === 'age' ? life.age : life.stats[stat];
+        const score = stat === 'age' ? life.age : stat==='money' ? assets(life).total : life.stats[stat];
         if (score >= value) { value = score; generation = life.generation; }
       }
       return { ...profile, value, generation };
@@ -699,4 +708,32 @@ export function profileFor(room, playerId) {
   const player = room.players.find((item) => item.id === playerId);
   if (!player) throw new GameError('이 방에 해당 인생 기록이 없어요.', 404);
   return { ...summary(player), lives: [...player.archives, player.life].map((life) => lifeView(life)), visits: player.visits };
+}
+
+function outcome(option,life) {
+  const {id,title}=option;
+  if(id==='rest' && life.age>=60) return ({
+    62:'늘 하던 일을 하면서도 오후 한 시간은 비워 뒀어요.',68:'늘 앉던 창가에 그대로 내 자리가 있었어요.',
+    70:'공책을 다시 꽂아 두자 종이 냄새가 손끝에 남았어요.',72:'조금씩 움직이니 굳은 어깨가 풀렸어요.',
+    80:'서두르지 않으니 평소에 안 들리던 새소리가 들렸어요.',82:'서랍 깊숙한 곳에 나만의 기록을 넣어 두었어요.',
+    88:'익숙한 물건들을 손 닿는 자리에 두었어요.',93:'눈을 감자 그날의 웃음소리까지 들렸어요.',
+  })[life.age] ?? '한숨 돌리고 나니 내일 하고 싶은 일이 떠올랐어요.';
+  return ({
+    'age-health':'내 몸에 맞는 속도를 찾으니 다음 날이 한결 가벼웠어요.',
+    'age-comfort':'자주 쓰던 곳을 바꾸니 하루에 몇 번씩 하던 불편한 동작이 줄었어요.',
+    'memory-note':'내 이야기를 남겨 놓고 보니 가장 평범했던 날이 제일 또렷했어요.',
+    'memory-share':'듣고 있던 사람이 내 이야기에 자기 기억을 보태 줬어요.',
+    'mentor-work':'짐을 풀고 다음 해 달력에 첫 일정을 적었어요.',
+    'fix-home':'삐걱거리던 문이 조용히 닫히니 이제야 마음이 놓였어요.',
+    'child-sendoff':'손을 놓은 아이가 몇 걸음 뒤에 돌아서서 활짝 웃었어요.',
+    'child-note':'가방을 연 아이에게서 짧은 답장이 왔어요. “나 잘할게.”',
+    'stay-friends':'다음에는 다른 친구들도 같이 만나기로 했어요.',
+    'keep-dating':'서두르지 않기로 하고 다음에 만날 날부터 정했어요.',
+    'later-family':'둘 다 준비됐을 때 다시 얘기하자는 말에 마음이 놓였어요.',
+    'first-reach':'조금씩 손에 힘을 빼도 넘어지지 않았어요.',
+    'care-record':'빈 줄이 모자라 공책 뒤표지까지 빼곡히 적었어요.',
+    'work-learn':'처음 혼자 일을 끝낸 날, 옆자리 동료가 엄지를 들어 보였어요.',
+    'work-more':'늦게 돌아온 밤, 통장에 처음으로 여윳돈이 남았어요.',
+    'study-project':'한참 막혔던 부분을 이제 내 말로 설명할 수 있게 됐어요.',
+  })[id];
 }

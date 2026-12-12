@@ -77,6 +77,8 @@ test('성과 난수 없이 정해진 연봉이 실제 한 해 진행에 반영�
   const offer = stateFor(room, 'hero');
   assert.equal(offer.me.scene.key, 'promotion');
   selectChoice(room, 'hero', { round: offer.turn.number, scene: 'promotion', choice: 'rest' }, 1000);
+  assert.equal(stateFor(room, 'hero').me.scene.key,'time');
+  selectChoice(room,'hero',{round:offer.turn.number,scene:'time',choice:'time-free'},1000);
   const scene = stateFor(room, 'hero').me.scene;
   assert.equal(scene.key, 'year');
   assert.equal(scene.base.money, salary);

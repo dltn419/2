@@ -1,3 +1,4 @@
+import { holiday, holidays } from './memories.mjs';
 import { variedDate } from './chapters.mjs';
 import { CAREER_CREDENTIALS, CAREER_GROWTH, CAREERS, HABITS, STATS, isStartingCareer, pick } from './content.mjs';
 import { finishCare, illnessCare } from './health.mjs';
@@ -121,8 +122,8 @@ export const careerGrowth = (career) => CAREER_GROWTH[CAREERS[career]?.growth ??
 const INVESTMENT_AGES = [40, 50, 60, 70, 76];
 const INVESTMENT_PRODUCTS = {
   bond: { label: '안정형 국채', multipliers: [1.1] },
-  fund: { label: '분산형 펀드', multipliers: [0.75, 0.9, 1.1, 1.25, 1.45] },
-  stocks: { label: '성장주 투자', multipliers: [0.4, 0.65, 1.15, 1.6, 2] },
+  fund: { label: '분산형 펀드', multipliers: [0.75, 1.1, 1.2, 1.35, 1.45] },
+  stocks: { label: '성장주 투자', multipliers: [0.4, 0.8, 1.35, 1.8, 2] },
 };
 export function investmentPayout(investment, seed = 0) {
   const product = INVESTMENT_PRODUCTS[investment?.kind];
@@ -217,8 +218,8 @@ const CHILDHOOD = [
     pick('first-steps', '한 발 내딛기', '소파를 잡은 손을 놓아요.', 'heart', { health: 2, joy: 1 },
       { narration: '소파에서 손을 떼고 처음으로 혼자 한 걸음을 내디뎠어요.' }),
     pick('first-reach', '손잡고 걷기', '한 발씩 함께 걸어요.', 'link', { bond: 2, health: 1 }),
-    rest('공 굴리기', '공을 따라 손을 뻗어요.', { art: 1, learning: 1 }),
-  ], '처음 걷던 날 이야기를 집에서는 몇 번이나 다시 했어요.'),
+    { ...rest('공 굴리기', '공을 따라 손을 뻗어요.', { art: 1, learning: 1 }), narration:'손끝으로 밀어낸 공이 돌아오자 소리 내어 웃었어요.' },
+  ]),
   scene('말을 배우는 날', '아는 말이 하나씩 늘어요.', [
     pick('first-word', '이름 따라 말하기', '컵, 문, 우산을 말해요.', 'book', { learning: 2, bond: 1 }),
     pick('little-song', '노래 따라 부르기', '좋아하는 부분을 불러요.', 'spark', { art: 2, joy: 1 }),
@@ -444,9 +445,9 @@ function universityChoice(kind, life, engineering = false) {
   const familySupported = data.familyCopay !== undefined;
   const cost = familySupported
     ? Math.min(scholarship ? 2 : data.familyCopay, Math.max(0, life.stats.money - 1))
-    : data.cost;
+    : kind === 'training' ? Math.min(data.cost,Math.max(0,life.stats.money-1)) : data.cost;
   const detail = kind === 'medicine' ? `6년을 배우고 의사 시험에 도전해요.${scholarship ? ' 장학금을 받아요.' : ''}`
-    : { nursing: '4년 동안 간호를 배우고 간호사 시험을 준비해요.',
+    : { training: cost < 3 ? '훈련비 지원을 받아 도구 사용법을 배워요.' : '작업장에서 도구 사용법을 배워요.', nursing: '4년 동안 간호를 배우고 간호사 시험을 준비해요.',
       pharmacy: '6년 동안 약학을 공부하고 약사 국가시험을 준비해요.',
       dentistry: '6년 동안 치의학을 배우고 치과의사 국가시험을 준비해요.',
       physicalTherapy: '4년 동안 물리치료를 배우고 국가시험을 준비해요.',
@@ -849,10 +850,15 @@ function studying(life, path) {
   const data = PROGRAMS[program.kind];
   const year = data.years - program.remaining + 1;
   const finalYear = program.remaining === 1;
+  const practice = {teaching:'첫 공개 수업 준비하기',medicine:'모의 진료 기록 쓰기',nursing:'병동 인수인계 연습하기',
+    pharmacy:'복약 안내문 만들기',dentistry:'치아 모형 빚기',physicalTherapy:'재활 운동 시범 보이기',
+    training:'작업대 조립하기',graduate:'연구 결과 발표하기',caregiving:'돌봄 일지 쓰기',
+    academy:'조별 과제 이끌기',academy3:'팀 일정 조율하기',college:'현장 실습 나가기',
+    university:fieldLabel(program.field ?? 'explore')+' 전시 준비하기'}[program.kind];
   const detail = finalYear ? '이번 해를 보내면 과정을 마쳐요.' : '배우고 싶은 것에 시간을 써요.';
   return scene(`${data.label} ${year}년차`, path.service?.endedAt === life.age ? `학교로 돌아왔어요. ${detail}` : detail, [
     pick('study-project', finalYear ? '마지막 과제 끝내기' : '수업과 과제에 힘쓰기', '모르는 곳을 끝까지 공부해요.', 'book', { learning: 6, health: -2 }),
-    pick('study-experience', '배운 것 써 보기', '직접 만들거나 현장에서 해 봐요.', 'settings', { learning: 3, art: 3, bond: 1 }),
+    pick('study-experience', practice ?? '배운 것 써 보기', '직접 만들거나 현장에서 해 봐요.', 'settings', { learning: 3, art: 3, bond: 1 }, {narration:'처음엔 손이 떨렸지만 두 번째 시도에는 친구에게 요령까지 알려 줬어요.'}),
     rest('쉬는 시간 챙기기', '친구와 밥을 먹고 푹 쉬어요.'),
   ]);
 }
@@ -906,10 +912,11 @@ function relationships(life) {
       rest('지금의 생활 이어가기', '곁에 있는 사람과 한 해를 보내요.'),
     ]);
   }
-  const childAge = path.children.length ? age - path.children[0] : 0;
+  const index = path.children.findIndex(birth=>[7,19].includes(age-birth));
+  const childAge = age - path.children[index];
   if ([7, 19].includes(childAge)) {
     const school = childAge === 7;
-    return scene(school ? '아이의 첫 등교' : '아이가 집을 떠나는 날',
+    return scene((index ? '둘째' : '첫째') + (school ? ' 아이의 첫 등교' : ' 아이가 집을 떠나는 날'),
       school ? '가방이 아이의 등을 다 덮었어요. 내 첫 가방도 저렇게 컸을까요?' : '현관에 아이가 챙긴 큰 가방이 놓여 있어요.', [
       pick('child-sendoff', '함께 걸어가기', '새로 시작할 이야기를 들어요.', 'link', { bond: 5, joy: 3 }),
       pick('child-note', '가방에 쪽지 넣기', '힘들면 언제든 돌아오라고 써요.', 'spark', { art: 4, bond: 3 }),
@@ -979,7 +986,7 @@ function retirementScene(life, mandatory) {
       'book', { learning: 2, bond: 3 }));
   }
   return scene(mandatory ? `${job.title} 정년의 날` : '일을 그만둘 때가 올까?',
-    mandatory ? `${job.title}으로 일할 수 있는 정년인 ${age}세가 되었어요. 은퇴하거나 다른 일을 시작할 준비를 해요.`
+    mandatory ? `${job.title} 정년인 ${age}세가 되었어요. 은퇴하거나 다른 일을 시작할 준비를 해요.`
       : '노후 자금과 체력을 살피고 앞으로의 일을 골라요.', options);
 }
 
@@ -1260,7 +1267,7 @@ export function bonusScene(life, done) {
   if (INVESTMENT_AGES.includes(age) && !done.includes('investment')) {
     return { ...investmentOffer(life), key: 'investment', fallback: 'rest' };
   }
-  if (path.partner !== null && path.married === null && !done.includes('dating')) {
+  if (holidays.includes(age) && path.partner !== null && path.married === null && !done.includes('dating')) {
     return { ...variedDate(life, dateActivities(life)), key: 'dating', fallback: 'date-alone' };
   }
   const license = degreesOf(path).findLast(({ kind, age: graduatedAt }) =>
@@ -1283,6 +1290,7 @@ export function bonusScene(life, done) {
       if (offer) return { ...offer, key: 'promotion', fallback: 'rest' };
     }
   }
+  if (holidays.includes(age) && (path.partner === null || path.married !== null) && !done.includes('time')) return holiday(life);
   return null;
 }
 
@@ -1600,12 +1608,14 @@ export function yearlySources(life) {
   }
   if (!serving && path.program) {
     const { kind, remaining } = path.program;
+    if (career && path.retired===null) sources.push({id:'night-school',label:'일과 공부 병행',years:remaining,effect:{health:-2}});
     sources.push({ id: `study-${kind}`, label: `${PROGRAMS[kind].label}에서 배우기`, years: remaining,
       effect: { learning: kind === 'graduate' || kind === 'medicine' ? 2 : 1 } });
   }
   const livingCost = age >= 85 ? 4 : age >= 75 ? 3 : age >= 65 ? 2 : age >= 50 ? 1 : 0;
   if (livingCost) sources.push({ id: 'age-living', label: '나이가 들며 늘어나는 생활비',
     effect: { money: -livingCost } });
+  if (path.home && (age-path.home.at)%3===2) sources.push({id:'settled',label:'익숙해진 동네',term:'3년마다',effect:{joy:path.home.kind==='own'?3:2}});
   if (path.home?.kind === 'rent') {
     sources.push({ id: 'rent', label: '월세', term: '이 집에 사는 동안', effect: { money: -2 } });
   } else if (path.home?.kind === 'own' && age >= 55) {
@@ -1730,8 +1740,38 @@ export function pathNotes(life) {
   ].filter(Boolean);
 }
 
-export function farewell(life) {
+export function assets(life) {
+  const {home,savings,investments=[],retired}=pathOf(life);
+  const cash=life.stats.money;
+  const house=home?.kind==='own'?80:home?.deposit??0;
+  const invested=investments.reduce((sum,item)=>sum+(item.settledAt?0:item.amount),0);
+  let saved=savingsBalance(savings);
+  if(savings?.payoutMode==='lump') saved=0;
+  if(savings?.payoutMode==='pension'){
+    saved=0;
+    const start=savings.payoutStart??retired+1;
+    for(let i=Math.max(0,life.age-start);i<RETIREMENT_YEARS;i++) saved+=retirementPayout(savings,i);
+  }
+  return {cash,house,invested,saved,total:Math.round((cash+house+invested+saved)*100)/100};
+}
+
+export function keepsake(life) {
+  const last=life.history?.findLast(h=>h.achievement) ?? life.history?.findLast(h=>h.chapter && h.choiceId!=='rest');
+  return last ? last.decisionAge+'살의 ‘'+(last.achievement??last.title)+'’' : CAREERS[life.career]?.title ?? '어린 시절';
+}
+
+export function farewell(life, finalChoice) {
   const path = pathOf(life);
+  const record=finalChoice?.achievement ?? finalChoice?.action?.value?.record ?? life.history?.findLast(h=>h.achievement)?.achievement;
+  const job=CAREERS[life.career]?.title;
+  const family=path.children.map((birth,i)=>(life.age-birth)+'살 '+(i?'둘째':'첫째')).join(', ');
+  const partner=path.romance?.name;
+  const person=[partner,family].filter(Boolean).join(', ');
+  const detail=[job && job+' 시절의 일들이 떠올랐어요.',record ? '가장 또렷한 기억은 ‘'+record+'’였어요.' :
+    life.history?.length ? '오래된 기록 한쪽에 '+keepsake(life)+' 이야기가 남았어요.' : '',
+    person && '마지막으로 떠올린 얼굴은 '+person+'였어요.',
+    life.history?.some(h=>h.choiceId==='reunion') && '다온과 다시 만났던 나무도 눈에 선했어요.'].filter(Boolean);
+  if(detail.length) return detail.join(' ');
   if (path.children.length) return '작은 손을 처음 잡던 날이 생각났어요. 그 손은 이제 나보다 큰 사람의 손이 되었어요.';
   if (path.married !== null) return '한 사람이 내게 늘 하던 인사를 떠올렸어요. 다시 들을 수 있다면 아주 평범한 그 말을 듣고 싶었어요.';
   const dream = path.dreams.find((entry) => entry.field !== 'explore');
@@ -1741,6 +1781,7 @@ export function farewell(life) {
 
 export function familyDream(life) {
   const path = pathOf(life);
+  if (path.children.some(b=>life.age-b<19)) return '꿈속에서 아이의 작은 손을 잡고 집으로 돌아왔어요.';
   if (path.children.length) return '꿈속 아이는 다 자란 모습으로 내 옆에 앉았어요. 밥은 잘 먹고 있다고, 그 말부터 해 주었어요.';
   if (path.married !== null) return '가족의 꿈에 오래 살던 집이 나왔어요. 우리는 여느 아침처럼 식탁에 앉아 식기 부딪히는 소리를 들었어요.';
   return '나를 가족으로 기억하는 사람의 꿈에 함께 걷던 길이 나타났어요. 이번에는 헤어지기 전에 한 번 더 인사했어요.';

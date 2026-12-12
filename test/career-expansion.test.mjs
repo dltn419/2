@@ -134,6 +134,8 @@ test('장교 학사사관은 남녀 모두 4년제 대학 졸업 후 양성교�
     choose(room, 'apply-military-ocs');
     assert.equal(player.life.career, null);
     assert.equal(player.life.path.militaryTraining.route, 'officer-ocs');
+    assert.equal(view(room).me.scene.key, 'time');
+    choose(room,'time-free');
     const annual = view(room).me.scene.choices.find(({ locked }) => !locked);
     choose(room, annual.id);
     assert.equal(player.life.career, 'militaryOfficer');

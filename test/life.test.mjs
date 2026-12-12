@@ -573,7 +573,11 @@ test('전세금을 집값에 보태고 능력치는 100을 넘겨도 계속 쌓�
 test('운동 효과는 선택한 해 다음부터 3년간 한 번씩 쌓인다', () => {
   const room = classroom({ 운동: 'female' }, { age: 24 });
   const { life } = room.players[0];
-  while (!optionAt(room, '운동', 'routine') && life.age < 33) year(room);
+  while (life.age < 33) {
+    extras(room,'운동');
+    if (optionAt(room,'운동','routine')) break;
+    year(room);
+  }
   const at = life.age;
   const routine = optionAt(room, '운동', 'routine');
   assert.deepEqual(routine.recurring.starts[0], { id: 'habit-exercise', label: '꾸준한 운동', years: 3, effect: { health: 2 } });
@@ -634,6 +638,7 @@ test('결혼한 뒤에만 아이를 맞이하고 자녀가 자랄 때까지 돌�
   assert.equal(optionAt(room, '미혼', 'have-child'), undefined);
   extras(room, '미혼', { dating: 'date-walk' });
   assert.throws(() => pick(room, '미혼', 'year', 'have-child'), /선택을 할 수 없어요/);
+  extras(room,'부부',{time:'time-free'});
   assert.equal(optionAt(room, '부부', 'have-child').recurring.starts[0].effect.money, -2);
   year(room, {}, (_, id) => id === '부부' ? 'have-child' : undefined);
   assert.deepEqual(me(room, '부부').life.path.children, [31]);

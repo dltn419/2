@@ -1,12 +1,12 @@
 import { appearance, landscape, portrait } from './portrait.mjs';
 import { AVATARS, CAREER_CREDENTIALS, CAREER_GROUPS, CAREER_PROMOTIONS, CAREERS, MAX_CAREER_INTERESTS, STAGES, STATS, isStartingCareer } from './content.mjs';
 import { CAPACITY, MODES, PASS, RANKS, stageAt } from './game.mjs';
-import { SEXES, careerGoals, careerGrowth, careerInterestGoals, careerPay, careerStatMinimum, lifeBadges, pathNotes, pathOf,
+import { assets, SEXES, careerGoals, careerGrowth, careerInterestGoals, careerPay, careerStatMinimum, lifeBadges, pathNotes, pathOf,
   retirementAge, retirementLumpSum, retirementPayout, retirementTax } from './life.mjs';
 import { avatar, changes, escapeHtml as h, icon, numeral, statGrid } from './ui.mjs';
 import { workStoryIntro, workStoryStatus } from './work-stories.mjs';
 
-const rankInfo = { ...STATS, age: { label: '장수', mark: 'clock', color: 'mint', unit: '살' } };
+const rankInfo = { ...STATS, money:{...STATS.money,label:'총자산'}, age: { label: '장수', mark: 'clock', color: 'mint', unit: '살' } };
 const stageNames = STAGES.map((stage) => `<li>${stage.label}</li>`).join('');
 const lifeCaption = (player) => `${player.age}살 · ${CAREERS[player.career]?.title ?? '직업 없음'}`;
 const button = (action, label, mark, type = 'secondary', extra = '') =>
@@ -160,11 +160,11 @@ export function gameMenuView(page, life) {
     ${button('help', '직업 안내', 'settings', 'quiet', `data-id="jobs" aria-pressed="${jobs}"`)}
   </nav>
   ${jobs ? jobGuide(life) : `<ul class="help-list">
-    <li><b>한 해씩 성장</b><p>일상 선택으로 한 살 자라요. 진학·치료·저축은 같은 나이에 추가로 선택해요.</p></li>
-    <li><b>직업과 승진</b><p>꿈과 전공에 맞는 일을 찾고 경력·능력치를 쌓아 승급해요. 예술·운동·자영업 분야는 승급할 때 연봉이 크게 올라요.</p></li>
+    <li><b>한 해씩 성장</b><p>일상 선택으로 한 살 자라요. 여가·진학·치료·저축은 같은 나이에 추가로 선택해요.</p></li>
+    <li><b>직업과 승진</b><p>꿈과 전공에 맞는 일을 찾고 경력·능력치를 쌓아 승급해요. 예술·운동·자영업 분야는 승급할 때 연봉이 크게 올라요. 체력 70 · 배움 65 · 자금 90 · 행복 75 · 예술 55 · 관계 65 중 하나를 달성하면 특별한 기회가 열려요.</p></li>
     <li><b>돈과 건강</b><p>‘올해 변화’에서 수입과 생활비를 확인해요. 체력이 낮으면 병에 걸릴 위험이 커져요.</p></li>
-    <li><b>노후 준비</b><p>적금에는 연 4% 복리가 붙어요. 중년과 노년에는 2년 만기 국채·펀드·주식에 투자할 수 있어요.</p></li>
-    <li><b>다음 세대</b><p>삶을 마친 뒤 자녀나 다음 세대로 이어 살거나, 영혼이 되어 이야기를 남길 수 있어요.</p></li>
+    <li><b>노후 준비</b><p>적금은 소수 이자까지 모아 연 4% 복리로 계산해요. 중년과 노년에는 2년 만기 국채·펀드·주식에 투자할 수 있어요.</p></li>
+    <li><b>다음 세대</b><p>9살에 앞 세대의 상자를 열면 16살에 이야기를 이어 쓸 수 있어요. 삶을 마친 뒤 자녀나 다음 세대로 이어 살거나, 영혼이 되어 이야기를 남길 수 있어요.</p></li>
   </ul>`}`;
 }
 
@@ -577,7 +577,7 @@ export function choiceFeedbackView(state) {
   const syllable = last.charCodeAt(0);
   const hasFinal = syllable >= 0xac00 && syllable <= 0xd7a3 ? (syllable - 0xac00) % 28 !== 0 : /[013678LMNR]/i.test(last);
   const subject = me.name === '나' ? '' : me.name + (hasFinal ? '은' : '는');
-  const line = pending ? pending.narration ?? pending.detail : result.line ?? `‘${result.title}’ 선택을 했어요.`;
+  const line = pending ? pending.detail : result.line ?? `‘${result.title}’ 선택을 했어요.`;
   const key = pending ? `${state.turn.number}-pending-${pending.id}` : `${result.year}-${result.type}-${result.title}`;
   const deltas = pending ? '' : changes(result.changes);
   const raise = !pending && result.raise;
@@ -621,7 +621,7 @@ function retirementDetails(life) {
   const last = retirementPayout(account, 9);
   const pensionLabel = first === last ? `${first}코인` : `${last}~${first}코인`;
   const details = path.retired === null
-    ? `매년 ${account.annual}코인 적립 · 연 4% 복리 (정수 내림)`
+    ? `매년 ${account.annual}코인 적립 · 연 4% 복리 (소수 이자 이월)`
     : account.payoutMode === 'lump'
       ? `일시금 ${retirementLumpSum(account)}코인 수령 · 세금 ${retirementTax(account, 'lump')}코인`
       : account.payoutMode === 'pension'
@@ -758,7 +758,7 @@ function rankView(state, rank) {
   const data = rankInfo[rank];
   return `<section class="panel section-panel sheet">
     <div class="eyebrow">${icon('trophy')} ${state.phase === 'ended' ? '최종 기록' : '우리 반 기록'}</div>
-    <h2>분야별 순위</h2><p class="subtle">각 가계에서 지금 또는 앞 세대가 남긴 가장 높은 값을 기준으로 해요.</p>
+    <h2>분야별 순위</h2><p class="subtle">각 가계에서 지금 또는 앞 세대가 남긴 가장 높은 값을 기준으로 해요. 총자산은 현금과 집·보증금, 투자 원금, 남은 저축·연금을 합쳐요.</p>
     <div class="rank-filters" aria-label="순위 분야">${RANKS.map((key) => {
       const item = rankInfo[key];
       return `<button type="button" class="filter ${item.color}" data-action="rank-filter" data-id="${key}" data-focus="rank-${key}" aria-pressed="${key === rank}">${icon(item.mark)} ${item.label}</button>`;
@@ -793,8 +793,10 @@ export function profileView(profile, index) {
   const life = profile.lives[index];
   const badges = lifeBadges(life);
   const notes = pathNotes(life);
+  const wealth=assets(life);
   const visits = index === profile.lives.length - 1 ? profile.visits : [];
   const entries = [...life.history, ...visits].reverse().sort((left, right) => right.year - left.year);
+  const awards=life.history.filter(h=>h.achievement && !h.workplace);
   const achievements = Object.values(pathOf(life).workStories ?? {}).filter(({ record }) => record);
   return `
     <div class="profile-title">${avatar(profile.avatar, profile.mode, pathOf(life).sex)}<div><strong>${h(profile.name)}</strong><span>${[life.generation + '대', life.age + '살', ...badges].map(h).join(' · ')}</span></div></div>
@@ -802,8 +804,10 @@ export function profileView(profile, index) {
       `<button type="button" class="filter mint" data-action="generation" data-index="${recordIndex}" aria-pressed="${index === recordIndex}">${record.generation}대</button>`).join('')}</div>` : ''}
     ${life.end ? `<p class="fork-note">${icon('flag')} ${h(life.end.note)}</p>` : ''}
     ${statGrid(life.stats, pathOf(life).romance)}
+    <p class="field-note">총자산 ${wealth.total}코인 · 현금 ${wealth.cash} · 집/보증금 ${wealth.house} · 투자 원금 ${wealth.invested} · 저축/남은 연금 ${wealth.saved}</p>
     ${relationshipDetails(life)}
     ${retirementDetails(life)}
+    ${awards.length ? '<h3>내가 이룬 도전</h3><div class="life-chips">'+awards.map(a=>'<span>'+a.decisionAge+'살 · '+h(a.achievement)+'</span>').join('')+'</div>' : ''}
     ${achievements.length ? `<h3>일터에서 해낸 일</h3><ul class="work-records">${achievements.map(({ record, at }) =>
       `<li>${icon('trophy')} <strong>${h(record)}</strong><span>${at}살</span></li>`).join('')}</ul>` : ''}
     ${notes.length ? `<h3>지나온 길</h3><div class="life-chips">${notes.map((note) => `<span>${h(note)}</span>`).join('')}</div>` : ''}
@@ -817,7 +821,7 @@ export function profileView(profile, index) {
             ${entry.changes && Object.keys(entry.changes).length ? `<span class="delta-list">${changes(entry.changes)}</span>` : ''}
           </span>
         </summary>
-        ${entry.text || entry.line ? `<p class="timeline-description">${h(entry.text || entry.line)}</p>` : ''}
+        ${entry.text || entry.line ? `<p class="timeline-description">${h([...new Set([entry.line,entry.text].filter(Boolean))].join(' '))}</p>` : ''}
       </details>
     </li>`).join('')}</ol>` : '<p class="subtle">첫 선택을 기다리고 있어요.</p>'}
   `;
